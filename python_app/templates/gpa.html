@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}CGPA Forecaster (10.0 Scale) | Manav Rachna University{% endblock %}
+
+{% block content %}
+  <div class="page-hero">
+    <span class="mono-label">Academic Honor Standing · 10-Point MRU Scale</span>
+    <h1>GPA &amp; CGPA Forecaster</h1>
+    <p>Simulate term quality points, model cumulative CGPA shifts, and forecast honors eligibility using the Manav Rachna University 10.0 grading scale.</p>
+  </div>
+
+  <div class="container-narrow" style="padding-top: 40px; padding-bottom: 64px;">
+    <!-- Metric Triad -->
+    <div class="grid-3" style="padding-bottom: 32px; margin-bottom: 32px; border-bottom: 1px solid var(--ink-faint);">
+      <div>
+        <span class="mono-muted">Current Term SGPA</span>
+        <div class="font-serif" style="font-size: 3.6rem; font-weight: 400; line-height: 1.05;">{{ "%.2f"|format(term_gpa) }}</div>
+        <span class="mono-muted">{{ "%.0f"|format(term_credits) }} Term Credits · {{ "%.1f"|format(term_points) }} Points</span>
+      </div>
+      <div>
+        <span class="mono-label">Projected Cumulative CGPA</span>
+        <div class="font-serif" style="font-size: 3.6rem; font-weight: 400; line-height: 1.05; color: var(--gold);">{{ "%.2f"|format(projected_cgpa) }}</div>
+        <span class="mono-muted">{{ "%.0f"|format(total_credits) }} Total Degree Credits</span>
+      </div>
+      <div>
+        <span class="mono-muted">Academic Standing</span>
+        <div class="font-serif" style="font-size: 1.75rem; font-weight: 600; margin-top: 10px;">{{ standing }}</div>
+        <span class="mono-muted">Minimum for graduation: 5.00 CGPA</span>
+      </div>
+    </div>
+
+    <form method="post" action="{{ url_for('gpa_update') }}">
+      <div class="map-layout">
+        <div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+            <span class="mono-muted">Enrolled Courses ({{ courses|length }})</span>
+            <div style="display: flex; gap: 8px;">
+              <button type="submit" name="action" value="reset" class="btn btn-sm">Reset</button>
+              <button type="submit" name="action" value="add" class="btn btn-dark btn-sm">+ Add Course</button>
+            </div>
+          </div>
+
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th style="width: 110px;">Code</th>
+                <th>Course Title</th>
+                <th style="width: 85px;">Credits</th>
+                <th style="width: 90px;">Grade</th>
+                <th style="width: 60px;"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for c in courses %}
+                <tr>
+                  <td><input name="code" value="{{ c.code }}" class="input" style="padding: 6px 8px;" /></td>
+                  <td><input name="title" value="{{ c.title }}" class="input" style="padding: 6px 8px;" /></td>
+                  <td><input name="credits" type="number" step="0.5" min="0.5" max="10" value="{{ c.credits }}" class="input" style="padding: 6px 8px;" /></td>
+                  <td>
+                    <select name="grade" class="select" style="padding: 6px 8px;">
+                      {% for g, pt in grade_scale.items() %}
+                        <option value="{{ g }}" {% if c.grade == g %}selected{% endif %}>{{ g }} ({{ "%.0f"|format(pt) }})</option>
+                      {% endfor %}
+                    </select>
+                  </td>
+                  <td>
+                    <button type="submit" name="action" value="remove:{{ loop.index0 }}" class="btn btn-sm" title="Remove course">✕</button>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+
+          <div style="margin-top: 18px;">
+            <button type="submit" name="action" value="calculate" class="btn btn-primary" style="width: 100%;">
+              Recalculate SGPA &amp; CGPA in Python
+            </button>
+          </div>
+        </div>
+
+        <aside class="card card-cream">
+          <span class="mono-label">Prior Academic Record</span>
+          <div class="form-group">
+            <label for="prior_credits">Prior Completed Credits</label>
+            <input id="prior_credits" name="prior_credits" type="number" step="1" min="0" max="300" value="{{ "%.0f"|format(prior_credits) }}" class="input" />
+          </div>
+          <div class="form-group">
+            <label for="prior_cgpa">Current CGPA (out of 10.0)</label>
+            <input id="prior_cgpa" name="prior_cgpa" type="number" step="0.01" min="0" max="10" value="{{ "%.2f"|format(prior_cgpa) }}" class="input" />
+          </div>
+          <div class="form-group">
+            <label for="target_cgpa">Target Cumulative CGPA</label>
+            <input id="target_cgpa" name="target_cgpa" type="number" step="0.01" min="0" max="10" value="{{ "%.2f"|format(target_cgpa) }}" class="input" />
+          </div>
+
+          <div style="padding: 14px; border: 1px solid var(--ink-faint); background: var(--surface); font-family: var(--font-mono); font-size: 0.72rem;">
+            <span class="mono-muted" style="display: block; margin-bottom: 4px;">Next Semester Forecast (15 Credits)</span>
+            {% if needed_avg > 10.0 %}
+              <span style="color: var(--accent);">Target requires <strong>{{ "%.2f"|format(needed_avg) }}</strong> SGPA (exceeds 10.0 cap).</span>
+            {% elif needed_avg <= 0 %}
+              <span style="color: var(--green);">Target already secured! Keep steady performance.</span>
+            {% else %}
+              <span>Required SGPA next term: <strong style="color: var(--gold);">{{ "%.2f"|format(needed_avg) }}</strong> / 10.00</span>
+            {% endif %}
+          </div>
+
+          <div style="padding-top: 10px; border-top: 1px solid var(--ink-faint);">
+            <span class="mono-muted" style="display: block; margin-bottom: 6px;">MRU 10-Point Grade Scale</span>
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; font-family: var(--font-mono); font-size: 0.68rem;">
+              {% for g, pt in grade_scale.items() %}
+                <span class="badge" style="text-align: center;">{{ g }}: {{ "%.0f"|format(pt) }}</span>
+              {% endfor %}
+            </div>
+          </div>
+        </aside>
+      </div>
+    </form>
+  </div>
+{% endblock %}

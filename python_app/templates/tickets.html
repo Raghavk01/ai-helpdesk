@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block title %}Grievances &amp; Tickets | Manav Rachna University{% endblock %}
+
+{% block content %}
+  <div class="page-hero">
+    <span class="mono-label">Student Grievance Redressal Desk</span>
+    <h1>Grievances &amp; Tickets</h1>
+    <p>Submit official academic, finance, hostel, IT, library, or wellness requests routed directly to Manav Rachna department offices across Blocks A through S.</p>
+  </div>
+
+  <div class="container" style="padding-top: 40px; padding-bottom: 64px;">
+    <!-- Metrics Strip -->
+    <div class="grid-4" style="margin-bottom: 28px;">
+      <div class="card card-cream">
+        <span class="mono-muted">Total Tickets</span>
+        <div class="stat-value">{{ counts.total }}</div>
+      </div>
+      <div class="card card-cream">
+        <span class="mono-muted">Open</span>
+        <div class="stat-value accent">{{ counts.open }}</div>
+      </div>
+      <div class="card card-cream">
+        <span class="mono-muted">In Progress</span>
+        <div class="stat-value">{{ counts.in_progress }}</div>
+      </div>
+      <div class="card card-cream">
+        <span class="mono-muted">Resolved / Closed</span>
+        <div class="stat-value" style="color: var(--green);">{{ counts.resolved }}</div>
+      </div>
+    </div>
+
+    <!-- Toolbar -->
+    <div class="card card-cream" style="margin-bottom: 24px;">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px;">
+        <form method="get" action="{{ url_for('tickets_page') }}" class="search-row" style="flex: 1;">
+          <input type="hidden" name="status" value="{{ status_filter }}" />
+          <input type="hidden" name="category" value="{{ cat_filter }}" />
+          <input name="q" value="{{ search_query }}" class="input" placeholder="Search ticket ID, title, student..." />
+          <button type="submit" class="btn btn-dark btn-sm">Search</button>
+          {% if search_query or status_filter != 'All' or cat_filter != 'All' %}
+            <a href="{{ url_for('tickets_page') }}" class="btn btn-sm">Reset</a>
+          {% endif %}
+        </form>
+        <a href="{{ url_for('tickets_page', new=1) }}" class="btn btn-primary">+ File New Ticket</a>
+      </div>
+
+      <div class="filter-strip" style="margin-top: 6px; margin-bottom: 0;">
+        {% for st in statuses %}
+          <a href="{{ url_for('tickets_page', status=st, category=cat_filter, q=search_query) }}" class="pill {% if status_filter == st %}active{% endif %}">{{ st }}</a>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Split Layout -->
+    <div class="tickets-layout">
+      <div>
+        {% if tickets %}
+          {% for t in tickets %}
+            <a href="{{ url_for('tickets_page', ticket=t.id, status=status_filter, category=cat_filter, q=search_query) }}" class="ticket-row {% if selected_ticket and selected_ticket.id == t.id %}selected{% endif %}">
+              <div style="display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
+                <span class="font-mono" style="font-size: 0.7rem; font-weight: 700; color: var(--accent);">{{ t.id }}</span>
+                <span class="badge {% if t.status in ['Resolved', 'Closed'] %}badge-ok{% elif t.status == 'Escalated' %}badge-accent{% else %}badge-warn{% endif %}">{{ t.status }}</span>
+              </div>
+              <div class="font-serif" style="font-size: 1.25rem; font-weight: 600; line-height: 1.25;">{{ t.title }}</div>
+              <div class="mono-muted" style="margin-top: 6px; font-size: 0.62rem;">{{ t.category }} · {{ t.priority }} · {{ t.studentName }}</div>
+            </a>
+          {% endfor %}
+        {% else %}
+          <div class="card">No tickets match the current filter.</div>
+        {% endif %}
+      </div>
+
+      <div>
+        {% if selected_ticket %}
+          <div class="card card-strong">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border-bottom: 1px solid var(--ink-faint); padding-bottom: 14px;">
+              <div>
+                <span class="mono-label">{{ selected_ticket.id }} · {{ selected_ticket.category }} · {{ selected_ticket.priority }} Priority</span>
+                <h2 class="font-serif" style="font-size: 1.9rem; font-weight: 600; margin-top: 4px; line-height: 1.15;">{{ selected_ticket.title }}</h2>
+              </div>
+              <span class="badge badge-dark">{{ selected_ticket.status }}</span>
+            </div>
+
+            <div class="grid-2" style="gap: 12px; font-size: 0.78rem; padding: 10px 0; border-bottom: 1px solid var(--ink-faint);">
+              <div><span class="mono-muted">Student:</span> <strong>{{ selected_ticket.studentName }}</strong> ({{ selected_ticket.studentId }})</div>
+              <div><span class="mono-muted">Email:</span> {{ selected_ticket.studentEmail }}</div>
+              <div style="grid-column: 1 / -1;"><span class="mono-muted">Assigned Office:</span> <strong>{{ selected_ticket.departmentAssigned }}</strong></div>
+            </div>
+
+            <p style="font-size: 0.86rem; color: var(--ink);">{{ selected_ticket.description }}</p>
+
+            {% if selected_ticket.resolutionNotes %}
+              <div class="flash flash-success" style="display: block;">
+                <strong>Resolution Note:</strong> {{ selected_ticket.resolutionNotes }}
+              </div>
+            {% endif %}
+
+            <div style="padding-top: 10px;">
+              <span class="mono-muted" style="display: block; margin-bottom: 10px;">Case Timeline ({{ selected_ticket.updates|length }})</span>
+              {% for upd in selected_ticket.updates %}
+                <div class="timeline-item {% if upd.isOfficial %}official{% endif %}">
+                  <div style="display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 0.64rem; color: var(--ink-muted); margin-bottom: 4px;">
+                    <strong>{{ upd.author }}{% if upd.isOfficial %} · OFFICIAL{% endif %}</strong>
+                    <span>{{ upd.timestamp }}</span>
+                  </div>
+                  <div>{{ upd.text }}</div>
+                </div>
+              {% endfor %}
+            </div>
+
+            <form method="post" action="{{ url_for('reply_ticket', ticket_id=selected_ticket.id) }}" style="border-top: 1px solid var(--ink-faint); padding-top: 16px;">
+              <div class="grid-2" style="gap: 12px;">
+                <div class="form-group">
+                  <label for="rep-author">Your Name</label>
+                  <input id="rep-author" name="author" class="input" value="{{ selected_ticket.studentName }}" />
+                </div>
+                <div class="form-group">
+                  <label for="rep-status">Status</label>
+                  <select id="rep-status" name="status" class="select">
+                    {% for st in statuses if st != 'All' %}
+                      <option value="{{ st }}" {% if st == selected_ticket.status %}selected{% endif %}>{{ st }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="rep-text">Add Update / Follow-Up Message</label>
+                <textarea id="rep-text" name="text" class="textarea" placeholder="Write a follow-up note or resolution update..."></textarea>
+              </div>
+              <label style="display: flex; align-items: center; gap: 8px; font-size: 0.76rem; margin-bottom: 12px; color: var(--ink-muted);">
+                <input type="checkbox" name="isOfficial" value="1" />
+                Mark as official department response
+              </label>
+              <button type="submit" class="btn btn-dark btn-sm">Post Update</button>
+            </form>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Create Ticket Modal -->
+  {% if show_new %}
+    <div class="modal-backdrop">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <span class="mono-label">New Grievance Submission</span>
+            <h3 class="font-serif" style="font-size: 1.9rem;">File a Support Ticket</h3>
+          </div>
+          <a href="{{ url_for('tickets_page') }}" class="close-btn">Close</a>
+        </div>
+
+        <form method="post" action="{{ url_for('create_ticket') }}">
+          <div class="form-group">
+            <label for="tkt-title">Issue Title *</label>
+            <input id="tkt-title" name="title" class="input" placeholder="Short summary of your issue" required />
+          </div>
+          <div class="form-group">
+            <label for="tkt-desc">Detailed Description *</label>
+            <textarea id="tkt-desc" name="description" class="textarea" placeholder="Include block number, room, course code, or receipt ID..." required>{{ prefill }}</textarea>
+          </div>
+          <div class="grid-2" style="gap: 14px;">
+            <div class="form-group">
+              <label for="tkt-cat">Category</label>
+              <select id="tkt-cat" name="category" class="select">
+                {% for cat in categories if cat != 'All' %}
+                  <option value="{{ cat }}">{{ cat }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="tkt-pri">Priority</label>
+              <select id="tkt-pri" name="priority" class="select">
+                {% for pri in priorities %}
+                  <option value="{{ pri }}" {% if pri == 'Medium' %}selected{% endif %}>{{ pri }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="grid-3" style="gap: 12px;">
+            <div class="form-group">
+              <label for="tkt-name">Student Name</label>
+              <input id="tkt-name" name="studentName" class="input" value="Alex Rivera" />
+            </div>
+            <div class="form-group">
+              <label for="tkt-id">Roll Number</label>
+              <input id="tkt-id" name="studentId" class="input" value="2024MRUCS0881" />
+            </div>
+            <div class="form-group">
+              <label for="tkt-email">MRU Email</label>
+              <input id="tkt-email" name="studentEmail" type="email" class="input" value="alex.cs@mru.edu.in" />
+            </div>
+          </div>
+          <label style="display: flex; align-items: center; gap: 8px; font-size: 0.78rem; margin-bottom: 16px;">
+            <input type="checkbox" name="use_ai" value="1" />
+            Auto-assign category &amp; priority using Gemini AI (requires GEMINI_API_KEY in .env)
+          </label>
+          <button type="submit" class="btn btn-primary" style="width: 100%;">Submit Grievance Ticket</button>
+        </form>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}

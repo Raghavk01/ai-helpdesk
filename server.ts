@@ -147,7 +147,7 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       sources.push('Campus IT Services');
     }
     if (sources.length === 0) {
-      sources.push('Southfield Student Services Center');
+      sources.push('Manav Rachna University Student Services (Block J)');
     }
 
     return res.json({
@@ -159,8 +159,8 @@ app.post('/api/chat', async (req: Request, res: Response) => {
     return res.status(500).json({
       error: 'Failed to generate campus AI response.',
       details: error?.message || 'Internal error',
-      reply: 'We encountered an error connecting to the campus assistant. Please submit a direct ticket or visit the Registrar in person in Administration Hall Room 101.',
-      sources: ['Southfield Helpdesk System'],
+      reply: 'We encountered an error connecting to the campus assistant. Please submit a direct ticket or visit the Registrar in person in Block A, Ground Floor.',
+      sources: ['Manav Rachna University Helpdesk'],
     });
   }
 });

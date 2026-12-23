@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Campus Blocks Map (A-S) | Manav Rachna University{% endblock %}
+
+{% block content %}
+  <div class="page-hero">
+    <span class="mono-label">Manav Rachna University · Sector 43, Aravalli Hills</span>
+    <h1>Campus Blocks Map (Blocks A to S)</h1>
+    <p>Interactive master plan for all 19 infrastructure blocks, engineering workshops, sports arenas, moot court, and academic departments.</p>
+  </div>
+
+  <div class="container" style="padding-top: 40px; padding-bottom: 64px;">
+    <div style="padding-bottom: 16px; margin-bottom: 24px; border-bottom: 1px solid var(--ink-faint);">
+      <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
+        <span class="mono-muted">Jump to Specific Block:</span>
+        <span class="mono-label">{{ 'Displaying All 19 Blocks' if filter_block == 'all' else 'Focusing on ' ~ filter_block }}</span>
+      </div>
+      <div class="filter-strip" style="margin-bottom: 0;">
+        <a href="{{ url_for('campus_map', filter='all', block=selected_building.blockLetter) }}" class="pill {% if filter_block == 'all' %}active{% endif %}">All (A-S)</a>
+        {% for blk in all_blocks %}
+          <a href="{{ url_for('campus_map', filter=blk, block=blk) }}" class="pill {% if selected_building.blockLetter == blk %}active-accent{% endif %}">{{ blk.replace('Block ', '') }}</a>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="map-layout">
+      <div>
+        <div class="map-canvas">
+          <img
+            src="{{ url_for('static', filename='images/WhatsApp_Image_2026-10-28_at_12.56.37_PM_f8e302a1.jpeg') }}"
+            alt="Manav Rachna University Quad View"
+          />
+          <div style="position: absolute; top: 12px; left: 12px; background: rgba(17,17,17,0.88); color: #fff; font-family: var(--font-mono); font-size: 0.65rem; padding: 6px 12px; border: 1px solid rgba(255,255,255,0.2);">
+            Manav Rachna University · Blocks A–S
+          </div>
+
+          {% for bldg in visible_buildings %}
+            <a
+              href="{{ url_for('campus_map', filter=filter_block, block=bldg.blockLetter) }}"
+              class="map-pin {% if bldg.id == selected_building.id %}selected{% endif %}"
+              style="left: {{ bldg.coordinates.x }}%; top: {{ bldg.coordinates.y }}%;"
+              title="{{ bldg.name }}"
+            >
+              {{ bldg.blockLetter.replace('Block ', '') }}
+            </a>
+          {% endfor %}
+
+          <div style="position: absolute; bottom: 12px; left: 12px; right: 12px; background: rgba(0,0,0,0.7); color: rgba(255,255,255,0.9); font-family: var(--font-mono); font-size: 0.64rem; padding: 6px 12px; display: flex; justify-content: space-between;">
+            <span>Selected: {{ selected_building.name }}</span>
+            <span>Click any block pin</span>
+          </div>
+        </div>
+
+        <div class="block-grid">
+          {% for b in all_buildings %}
+            <a href="{{ url_for('campus_map', filter='all', block=b.blockLetter) }}" class="block-tile {% if b.id == selected_building.id %}selected{% endif %}">
+              <span class="mono-label" style="font-size: 0.6rem;">{{ b.blockLetter }}</span>
+              <div class="font-serif" style="font-size: 1rem; font-weight: 600; margin-top: 2px;">
+                {{ b.name.split(':', 1)[1].strip() if ':' in b.name else b.name }}
+              </div>
+            </a>
+          {% endfor %}
+        </div>
+      </div>
+
+      <aside class="card card-strong">
+        <div style="position: relative; aspect-ratio: 16 / 10; overflow: hidden; background: #111; border: 1px solid var(--ink-faint);">
+          <img
+            src="{{ url_for('static', filename='images/' + selected_building.image) }}"
+            alt="{{ selected_building.name }}"
+            style="width: 100%; height: 100%; object-fit: cover;"
+          />
+          <span class="photo-tag">{{ selected_building.blockLetter }}</span>
+        </div>
+
+        <div>
+          <span class="mono-label">{{ selected_building.category }} Facility</span>
+          <h2 class="font-serif" style="font-size: 1.85rem; font-weight: 600; margin-top: 4px; line-height: 1.15;">{{ selected_building.name }}</h2>
+          <p style="margin-top: 8px;">{{ selected_building.description }}</p>
+        </div>
+
+        <div style="padding: 12px 0; border-top: 1px solid var(--ink-faint); border-bottom: 1px solid var(--ink-faint); font-family: var(--font-mono); font-size: 0.72rem;">
+          <strong>Access Hours:</strong><br />
+          <span style="color: var(--ink-muted);">{{ selected_building.hours }}</span>
+        </div>
+
+        <div>
+          <span class="mono-muted" style="display: block; margin-bottom: 10px;">Floor Directory</span>
+          {% for fl in selected_building.floors %}
+            <div style="padding: 10px; border: 1px solid var(--ink-faint); background: var(--bg); margin-bottom: 8px; font-size: 0.78rem;">
+              <strong class="font-mono" style="font-size: 0.68rem; color: var(--accent);">{{ fl.floor }}</strong>
+              <ul class="highlights-list" style="margin-top: 4px;">
+                {% for dept in fl.departments %}
+                  <li>{{ dept }}</li>
+                {% endfor %}
+              </ul>
+            </div>
+          {% endfor %}
+        </div>
+
+        <a href="{{ url_for('events_page', block=selected_building.blockLetter) }}" class="btn btn-primary btn-sm" style="width: 100%;">
+          View Events in {{ selected_building.blockLetter }} →
+        </a>
+      </aside>
+    </div>
+  </div>
+{% endblock %}

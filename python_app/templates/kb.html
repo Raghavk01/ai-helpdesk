@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Knowledge Base &amp; Forms | Manav Rachna University{% endblock %}
+
+{% block content %}
+  <div class="page-hero">
+    <span class="mono-label">University Codified Guidelines</span>
+    <h1>Knowledge Base &amp; Forms</h1>
+    <p>Official regulations, step-by-step administrative procedures, required documentation, and printable institutional forms for Manav Rachna University.</p>
+  </div>
+
+  <div class="container" style="padding-top: 40px; padding-bottom: 64px;">
+    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; padding-bottom: 18px; margin-bottom: 32px; border-bottom: 1px solid var(--ink-faint);">
+      <div class="filter-strip" style="margin-bottom: 0;">
+        {% for cat in categories %}
+          <a href="{{ url_for('knowledge_base', category=cat, q=search_query) }}" class="pill {% if active_category == cat %}active{% endif %}">{{ cat }}</a>
+        {% endfor %}
+      </div>
+      <form method="get" action="{{ url_for('knowledge_base') }}" class="search-row">
+        <input type="hidden" name="category" value="{{ active_category }}" />
+        <input name="q" value="{{ search_query }}" class="input" placeholder="Search regulations &amp; forms..." />
+        <button type="submit" class="btn btn-dark btn-sm">Search</button>
+      </form>
+    </div>
+
+    <div class="map-layout">
+      <div>
+        <div style="display: flex; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px solid var(--ink-faint);" class="mono-muted">
+          <span>{{ faqs|length }} Codified Policies</span>
+          <span>Academic Year 2026-2027</span>
+        </div>
+
+        {% for faq in faqs %}
+          <details class="faq-item" {% if loop.first %}open{% endif %}>
+            <summary>
+              <span class="mono-label" style="font-size: 0.62rem;">{{ faq.category }} · {{ faq.department }}</span>
+              <h3 class="font-serif" style="font-size: 1.55rem; font-weight: 600; margin-top: 4px;">{{ faq.question }}</h3>
+            </summary>
+            <div style="margin-top: 12px; font-size: 0.85rem; color: var(--ink-muted); display: flex; flex-direction: column; gap: 12px;">
+              <p style="color: var(--ink);">{{ faq.answer }}</p>
+              {% if faq.steps %}
+                <div>
+                  <strong class="mono-muted">Procedure Steps:</strong>
+                  <ol style="padding-left: 20px; margin-top: 6px; display: flex; flex-direction: column; gap: 4px;">
+                    {% for step in faq.steps %}
+                      <li>{{ step }}</li>
+                    {% endfor %}
+                  </ol>
+                </div>
+              {% endif %}
+              {% if faq.documentsRequired %}
+                <div>
+                  <strong class="mono-muted">Required Documents:</strong>
+                  <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px;">
+                    {% for doc in faq.documentsRequired %}
+                      <span class="badge">{{ doc }}</span>
+                    {% endfor %}
+                  </div>
+                </div>
+              {% endif %}
+              <div style="padding: 12px; background: var(--bg); border: 1px solid var(--ink-faint); font-family: var(--font-mono); font-size: 0.68rem;">
+                <div><strong>Officer:</strong> {{ faq.officerInCharge }}</div>
+                <div><strong>Hours:</strong> {{ faq.officeHours }}</div>
+                <div><strong>Email:</strong> {{ faq.contactEmail }}</div>
+              </div>
+              <div>
+                <a href="{{ url_for('ai_desk') }}" class="mono-label">Ask AI Assistant About This Policy →</a>
+              </div>
+            </div>
+          </details>
+        {% endfor %}
+      </div>
+
+      <aside class="card card-cream">
+        <span class="mono-label">Institutional Forms</span>
+        <p>Select any official form to inspect sections and print.</p>
+        {% for form in forms %}
+          <div style="border: 1px solid var(--ink-faint); background: var(--surface); padding: 14px; display: flex; flex-direction: column; gap: 6px;">
+            <span class="font-mono" style="font-size: 0.62rem; color: var(--gold); font-weight: 700;">{{ form.code }} · {{ form.department }}</span>
+            <h4 class="font-serif" style="font-size: 1.2rem; font-weight: 600;">{{ form.title }}</h4>
+            <p style="font-size: 0.76rem;">{{ form.description }}</p>
+            <a href="{{ url_for('knowledge_base', category=active_category, q=search_query, form=form.id) }}" class="mono-label" style="margin-top: 4px;">Inspect &amp; Print Form →</a>
+          </div>
+        {% endfor %}
+      </aside>
+    </div>
+  </div>
+
+  {% if selected_form %}
+    <div class="modal-backdrop">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <span class="mono-label">{{ selected_form.code }} · {{ selected_form.department }}</span>
+            <h3 class="font-serif" style="font-size: 1.9rem;">{{ selected_form.title }}</h3>
+          </div>
+          <a href="{{ url_for('knowledge_base', category=active_category, q=search_query) }}" class="close-btn no-print">Close</a>
+        </div>
+        <p style="font-size: 0.86rem; color: var(--ink-muted); margin-bottom: 18px;">{{ selected_form.description }}</p>
+        <div style="border: 1px solid var(--ink-faint); padding: 16px; background: var(--bg); margin-bottom: 18px;">
+          <span class="mono-muted" style="display: block; margin-bottom: 10px;">Official Form Sections</span>
+          <ul class="highlights-list">
+            {% for sec in selected_form.sections %}
+              <li>{{ sec }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+        <div class="no-print" style="display: flex; justify-content: space-between; align-items: center;">
+          <span class="mono-muted">Press Ctrl+P / Cmd+P to print this template</span>
+          <a href="{{ url_for('tickets_page', new=1, prefill='Requesting assistance with form ' ~ selected_form.code) }}" class="btn btn-primary btn-sm">Submit via Ticket →</a>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}

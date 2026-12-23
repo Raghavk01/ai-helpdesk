@@ -80,7 +80,7 @@ export const AIDesk: React.FC<AIDeskProps> = ({ onConvertChatToTicket }) => {
         role: 'model',
         text: data.reply || 'No response received from the helpdesk service.',
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        sources: data.sources || ['Southfield Student Information System'],
+        sources: data.sources || ['Manav Rachna University Student Services'],
       };
 
       setMessages((prev) => [...prev, modelMsg]);
@@ -146,7 +146,7 @@ export const AIDesk: React.FC<AIDeskProps> = ({ onConvertChatToTicket }) => {
         role: 'model',
         text: "Conversation reset. How can I assist you with your academic, financial, housing, or campus life inquiries?",
         timestamp: 'Just now',
-        sources: ['Southfield Student Handbook'],
+        sources: ['Manav Rachna University Student Handbook'],
       },
     ]);
   };

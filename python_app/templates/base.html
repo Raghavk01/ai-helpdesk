@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{% block title %}Manav Rachna University | Campus Helpdesk &amp; Events{% endblock %}</title>
+    <meta name="description" content="Manav Rachna University pure-Python campus portal for Events (Blocks A-S), Attendance 75% Planner, Grievances, AI Desk, Blocks Map, and CGPA Forecasting." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,600&family=Inter:wght@300;400;500;600;700&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  </head>
+  <body>
+    <div class="top-notice">
+      Manav Rachna University, Faridabad • Central Library Block H Open 24/7 • Admissions &amp; Helpdesk Block A
+    </div>
+
+    <header class="site-header">
+      <a href="{{ url_for('home') }}" class="brand-logo">Manav Rachna University</a>
+      <nav class="site-nav" aria-label="Main Navigation">
+        <a href="{{ url_for('home') }}" class="{% if active_tab == 'home' %}active{% endif %}">Home &amp; Gallery</a>
+        <a href="{{ url_for('events_page') }}" class="{% if active_tab == 'events' %}active{% endif %}">Campus Events (Blocks A-S)</a>
+        <a href="{{ url_for('tickets_page') }}" class="{% if active_tab == 'tickets' %}active{% endif %}">Grievances &amp; Tickets</a>
+        <a href="{{ url_for('ai_desk') }}" class="{% if active_tab == 'ai-desk' %}active{% endif %}">AI Assistant</a>
+        <a href="{{ url_for('campus_map') }}" class="{% if active_tab == 'map' %}active{% endif %}">Blocks Map (A-S)</a>
+        <a href="{{ url_for('knowledge_base') }}" class="{% if active_tab == 'kb' %}active{% endif %}">Knowledge</a>
+        <a href="{{ url_for('gpa_page') }}" class="{% if active_tab == 'gpa' %}active{% endif %}">GPA Tool</a>
+        <a href="{{ url_for('directory') }}" class="{% if active_tab == 'directory' %}active{% endif %}">Directory</a>
+        <a href="{{ request.path }}?sos=1" class="sos-link">SOS</a>
+      </nav>
+    </header>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flash-wrap">
+          {% for category, msg in messages %}
+            <div class="flash flash-{{ category }}">
+              <span>{{ msg }}</span>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <main>
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="site-footer">
+      <div>
+        © {{ current_year }} Manav Rachna University • Sector 43, Aravalli Hills, Faridabad • NAAC 'A' Grade Accredited
+      </div>
+      <div class="footer-links">
+        <a href="{{ url_for('home') }}">Home &amp; Gallery</a>
+        <a href="{{ url_for('events_page') }}">Campus Events (A-S)</a>
+        <a href="{{ url_for('knowledge_base') }}">Guidelines</a>
+        <a href="{{ url_for('directory') }}">Directory</a>
+        <a href="{{ request.path }}?sos=1" class="sos-link">Emergency Control Room (Ext. 4111)</a>
+      </div>
+    </footer>
+
+    {% if show_sos %}
+      <div class="modal-backdrop">
+        <div class="modal-card">
+          <div class="modal-header">
+            <div>
+              <span class="mono-label">Priority Security Dispatch</span>
+              <h3 class="font-serif" style="font-size: 2rem; font-weight: 600;">24/7 Campus Emergency Desk</h3>
+            </div>
+            <a href="{{ request.path }}" class="close-btn">Close</a>
+          </div>
+
+          {% for contact in emergency_contacts %}
+            <div class="sos-item {{ contact.variant }}">
+              <div>
+                <div class="font-serif" style="font-size: 1.35rem; font-weight: 700;">{{ contact.title }}</div>
+                <div style="font-size: 0.78rem; color: var(--ink-muted); margin: 2px 0 6px;">{{ contact.subtitle }}</div>
+                <div class="font-mono" style="font-size: 0.82rem; font-weight: 700; color: {% if contact.variant == 'danger' %}var(--accent-dark){% elif contact.variant == 'accent' %}var(--gold){% else %}var(--ink){% endif %};">
+                  {{ contact.phone }}
+                </div>
+              </div>
+              <a href="{{ contact.tel }}" class="btn {% if contact.variant == 'danger' %}btn-primary{% else %}btn-dark{% endif %} btn-sm">Call</a>
+            </div>
+          {% endfor %}
+
+          <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--ink-faint);">
+            {% if sos_sent %}
+              <div class="flash flash-error" style="justify-content: center;">
+                Alert Logged: Location alert relayed to MRU Gate 1 Security Dispatch.
+              </div>
+            {% else %}
+              <form method="post" action="{{ url_for('dispatch_sos') }}">
+                <input type="hidden" name="next" value="{{ request.path }}" />
+                <div class="form-group">
+                  <label for="sos-location">Your Block / Location Note</label>
+                  <input id="sos-location" name="location" class="input" placeholder="e.g., Near Block K Steps or Aravalli Hostel" />
+                </div>
+                <button type="submit" class="btn btn-primary" style="width: 100%;">
+                  Dispatch Silent Location Alert to Patrol
+                </button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    {% endif %}
+  </body>
+</html>

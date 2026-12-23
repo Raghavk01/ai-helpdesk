@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Department Directory | Manav Rachna University{% endblock %}
+
+{% block content %}
+  <div class="page-hero">
+    <span class="mono-label">Manav Rachna University · Sector 43, Faridabad</span>
+    <h1>Office &amp; Department Directory</h1>
+    <p>Direct contact lines, room locations across Blocks A–S, office hours, and lead officers for key student services.</p>
+  </div>
+
+  <div class="container" style="padding-top: 40px; padding-bottom: 64px;">
+    <form method="get" action="{{ url_for('directory') }}" class="search-row" style="margin-bottom: 28px;">
+      <input name="q" value="{{ search_query }}" class="input" placeholder="Search department, block, officer, or service..." />
+      <button type="submit" class="btn btn-dark btn-sm">Filter</button>
+      {% if search_query %}
+        <a href="{{ url_for('directory') }}" class="btn btn-sm">Reset</a>
+      {% endif %}
+    </form>
+
+    <div class="grid-3">
+      {% for dept in departments %}
+        <article class="card">
+          <span class="mono-label" style="font-size: 0.62rem;">{{ dept.building }}</span>
+          <h3>{{ dept.name }}</h3>
+          <div style="font-size: 0.8rem; color: var(--ink-muted); display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-top: 1px solid var(--ink-faint); border-bottom: 1px solid var(--ink-faint);">
+            <div><strong>Location:</strong> {{ dept.room }}</div>
+            <div><strong>Officer:</strong> {{ dept.leadOfficer }}</div>
+            <div><strong>Hours:</strong> {{ dept.hours }}</div>
+            <div class="font-mono" style="font-size: 0.7rem; margin-top: 4px; color: var(--ink);">{{ dept.phone }} · {{ dept.email }}</div>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto;">
+            {% for svc in dept.services %}
+              <span class="badge">{{ svc }}</span>
+            {% endfor %}
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  </div>
+{% endblock %}

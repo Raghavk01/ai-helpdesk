@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}AI Campus Assistant | Manav Rachna University{% endblock %}
+
+{% block content %}
+  <div class="page-hero">
+    <span class="mono-label">24/7 Campus Advisory · Powered by google-genai Python SDK</span>
+    <h1>AI Student Helpdesk</h1>
+    <p>Ask anything about Manav Rachna University's Blocks A–S, the 4 Clans, iCloudEMS registrations, library hours, fests, or emergency contacts.</p>
+  </div>
+
+  <div class="container" style="padding-top: 40px; padding-bottom: 64px;">
+    {% if not api_configured %}
+      <div class="flash flash-error" style="margin-bottom: 20px;">
+        <span>GEMINI_API_KEY is not set in <code>python_app/.env</code>. Copy <code>.env.example</code> to <code>.env</code> and add your key to enable live AI replies.</span>
+      </div>
+    {% endif %}
+
+    <div class="chat-layout">
+      <div class="chat-box">
+        <div style="padding: 14px 20px; border-bottom: 1px solid var(--ink-faint); display: flex; justify-content: space-between; align-items: center; background: var(--bg);">
+          <span class="mono-label">MRU Campus Desk Conversation</span>
+          <form method="post" action="{{ url_for('ai_desk_reset') }}">
+            <button type="submit" class="btn btn-sm">Clear Chat</button>
+          </form>
+        </div>
+
+        <div class="chat-messages">
+          {% for msg in messages %}
+            <div class="msg {% if msg.role == 'user' %}msg-user{% else %}msg-model{% endif %} {% if msg.is_error %}msg-error{% endif %}">
+              <div>{{ msg.text }}</div>
+              <div style="margin-top: 8px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 0.62rem; opacity: 0.78;">
+                <span>{{ msg.timestamp }}{% if msg.sources %} · {{ msg.sources | join(', ') }}{% endif %}</span>
+                {% if msg.role == 'model' and not msg.is_error %}
+                  <a href="{{ url_for('tickets_page', new=1, prefill=msg.text[:300]) }}" style="text-decoration: underline;">Convert to Ticket</a>
+                {% endif %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+
+        <form method="post" action="{{ url_for('ai_desk_send') }}" class="chat-form">
+          <input name="message" class="input" placeholder="Ask about Blocks A-S, Clans, Library, Fees, or Events..." required />
+          <button type="submit" class="btn btn-primary">Send</button>
+        </form>
+      </div>
+
+      <aside class="card card-cream">
+        <span class="mono-label">Suggested Campus Queries</span>
+        <p>Click any question below to send it directly to the Python AI Helpdesk.</p>
+        <div style="margin-top: 6px;">
+          {% for prompt in suggested_prompts %}
+            <form method="post" action="{{ url_for('ai_desk_send') }}">
+              <input type="hidden" name="message" value="{{ prompt }}" />
+              <button type="submit" class="prompt-btn">{{ prompt }}</button>
+            </form>
+          {% endfor %}
+        </div>
+        <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ink-faint); font-size: 0.76rem; color: var(--ink-muted);">
+          Need official resolution? <a href="{{ url_for('tickets_page', new=1) }}" style="color: var(--accent); font-weight: 700;">File a Ticket →</a>
+        </div>
+      </aside>
+    </div>
+  </div>
+{% endblock %}

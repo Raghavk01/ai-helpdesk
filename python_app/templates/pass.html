@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Event E-Pass {{ ticket_pass.passCode }} | Manav Rachna University{% endblock %}
+
+{% block content %}
+  <div class="container" style="padding-bottom: 64px;">
+    <div class="pass-card">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid var(--ink-faint); padding-bottom: 16px; margin-bottom: 20px;">
+        <div>
+          <span class="mono-label">Manav Rachna University · Official Admission E-Pass</span>
+          <h1 class="font-serif" style="font-size: 2.2rem; font-weight: 600; margin-top: 6px; line-height: 1.1;">
+            {{ ticket_pass.eventTitle }}
+          </h1>
+        </div>
+        <span class="badge badge-dark">{{ ticket_pass.block }}</span>
+      </div>
+
+      <div class="grid-2" style="gap: 16px; margin-bottom: 20px; font-size: 0.85rem;">
+        <div>
+          <span class="mono-muted" style="display: block;">Student Name</span>
+          <strong>{{ ticket_pass.studentName }}</strong>
+        </div>
+        <div>
+          <span class="mono-muted" style="display: block;">Roll Number / ID</span>
+          <strong class="font-mono">{{ ticket_pass.studentId }}</strong>
+        </div>
+        <div>
+          <span class="mono-muted" style="display: block;">Student Clan</span>
+          <strong>{{ ticket_pass.clan }} (+{{ ticket_pass.clanPoints }} PTS eligible)</strong>
+        </div>
+        <div>
+          <span class="mono-muted" style="display: block;">Date &amp; Time</span>
+          <strong>{{ ticket_pass.date }} · {{ ticket_pass.time }}</strong>
+        </div>
+        <div style="grid-column: 1 / -1;">
+          <span class="mono-muted" style="display: block;">Venue</span>
+          <strong>{{ ticket_pass.venueDetails }}</strong>
+        </div>
+      </div>
+
+      <div style="padding: 16px; border: 1px dashed var(--ink); background: var(--bg); text-align: center;">
+        <div class="mono-muted">Pass Verification Code</div>
+        <div class="barcode-lines" aria-hidden="true"></div>
+        <div class="font-mono" style="font-size: 1rem; font-weight: 700; letter-spacing: 0.14em;">{{ ticket_pass.passCode }}</div>
+        <div class="mono-muted" style="margin-top: 6px;">Issued {{ ticket_pass.issuedAt }} · Present with MRU RFID ID Card</div>
+      </div>
+
+      <div class="no-print" style="margin-top: 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+        <a href="{{ url_for('events_page') }}" class="btn btn-sm">← Back to Events</a>
+        <span class="mono-muted">Press Ctrl+P / Cmd+P to print or save as PDF</span>
+      </div>
+    </div>
+  </div>
+{% endblock %}

@@ -301,7 +301,7 @@ export const KnowledgeBase: React.FC<KnowledgeBaseProps> = ({ onAskAIAboutFaq })
             <div className="p-8 overflow-y-auto font-serif text-[#1a1a1a] space-y-6 bg-white">
               <div className="text-center border-b border-black pb-5">
                 <div className="font-serif-cormorant text-2xl font-bold uppercase tracking-widest">
-                  Southfield College
+                  Manav Rachna University
                 </div>
                 <div className="font-mono-space text-[#666] mt-1 text-[10px]">
                   {selectedForm.department} · Office of Academic Affairs

@@ -1,0 +1,358 @@
+{% extends "base.html" %}
+{% block title %}Manav Rachna University | Home &amp; Campus Gallery{% endblock %}
+
+{% block content %}
+  <!-- Editorial Hero -->
+  <section class="home-hero">
+    <div class="container home-hero-grid">
+      <div>
+        <span class="home-badge">Manav Rachna University • Sector 43, Faridabad</span>
+        <h1>Empowering Student Life Across <em>Blocks A to S</em></h1>
+        <p>
+          Rooted in the eternal Vedic philosophy of <em>Vidyanatariksham</em> (Wisdom Beyond Horizons),
+          Manav Rachna University's lush 60-acre Aravalli campus unites 19 interconnected blocks.
+          This pure-Python portal streamlines collegiate life — from live 75% attendance forecasting and 4-clan championships to 24/7 library access and event passes.
+        </p>
+
+        <div class="action-row">
+          <a href="{{ url_for('events_page') }}" class="btn btn-primary">Campus Events (A-S) →</a>
+          <a href="{{ url_for('ai_desk') }}" class="btn btn-dark">AI Student Desk</a>
+          <a href="{{ url_for('campus_map') }}" class="btn">Explore 19 Blocks</a>
+        </div>
+
+        <div class="stats-strip">
+          <div>
+            <div class="stat-value">19</div>
+            <div class="stat-label">Connected Blocks</div>
+          </div>
+          <div>
+            <div class="stat-value accent">4</div>
+            <div class="stat-label">Student Clans</div>
+          </div>
+          <div>
+            <div class="stat-value">75%</div>
+            <div class="stat-label">Exam Attendance Rule</div>
+          </div>
+          <div>
+            <div class="stat-value">24/7</div>
+            <div class="stat-label">Block H Library</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hero-collage">
+        <div class="photo-frame">
+          <div class="photo-frame-inner">
+            <img
+              src="{{ url_for('static', filename='images/WhatsApp_Image_2026-10-28_at_12.56.36_PM_b7e6edc6.jpeg') }}"
+              alt="Block K Amphitheatre Steps at Manav Rachna University"
+            />
+            <span class="photo-tag">Block K · Central Steps &amp; Amphitheatre</span>
+            <div class="photo-caption-bar">
+              <span>Student Gathering &amp; Clan Amphitheatre Lawn</span>
+              <a href="{{ url_for('home', photo='photo-block-k-steps') }}" style="color: #ff8e8e; font-weight: 700;">Expand</a>
+            </div>
+          </div>
+        </div>
+        <div class="photo-inset">
+          <img
+            src="{{ url_for('static', filename='images/WhatsApp_Image_2026-10-28_at_12.56.36_PM__1__b41f8ef1.jpeg') }}"
+            alt="Dr. O.P. Bhalla Central Library Eco Reading Lounge"
+          />
+          <div class="font-mono" style="font-size: 0.62rem; font-weight: 700; margin-top: 6px;">Block H · Central Library</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 Student Welfare Pillars -->
+  <section class="section section-white">
+    <div class="container">
+      <div class="section-head centered">
+        <span class="mono-label">Collegiate Welfare &amp; Purpose</span>
+        <h2>Dedicated to Making Student Lives Better</h2>
+        <p>We eliminate administrative ambiguity and foster vibrant student culture through transparent tools, fast redressal, and authentic campus spaces.</p>
+      </div>
+
+      <div class="grid-4">
+        <div class="card card-cream">
+          <div class="pillar-num">01</div>
+          <h3>Attendance &amp; Exam Assurance</h3>
+          <p>Manav Rachna monitors the 75% attendance threshold. Project every lecture in Python so you never face debarment risks.</p>
+          <a href="#attendance-tool" class="mono-label" style="margin-top: auto;">Forecast Attendance →</a>
+        </div>
+        <div class="card card-cream">
+          <div class="pillar-num accent">02</div>
+          <h3>4-Clan Championship Culture</h3>
+          <p>Connect across <em>Air Falcons, Wild Cats, Forest Rhinos,</em> and <em>Water Sharks</em> to earn life-skill points in fests and sports.</p>
+          <a href="#clan-section" class="mono-label" style="margin-top: auto;">View Clan Standings →</a>
+        </div>
+        <div class="card card-cream">
+          <div class="pillar-num">03</div>
+          <h3>Effortless 19-Block Wayfinding</h3>
+          <p>Complete floor plans, facility directories, and verified campus photos covering every block from Block A to Block S.</p>
+          <a href="{{ url_for('campus_map') }}" class="mono-label" style="margin-top: auto;">Open Interactive Map →</a>
+        </div>
+        <div class="card card-cream">
+          <div class="pillar-num">04</div>
+          <h3>Transparent Redressal &amp; Safety</h3>
+          <p>Direct grievance tickets routed to DSW (Block J), 24/7 security control at Gate 1, and anti-ragging helpline access.</p>
+          <a href="{{ url_for('home', sos=1) }}" class="mono-label" style="margin-top: auto;">24/7 Emergency Contacts →</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Attendance 75% Rule Planner (Pure Python Form) -->
+  <section id="attendance-tool" class="section section-soft">
+    <div class="container-narrow">
+      <div class="attendance-card">
+        <div class="section-head" style="margin-bottom: 24px;">
+          <div>
+            <span class="mono-label">MRU Regulation Compliance Tool</span>
+            <h2 style="font-size: 2.3rem;">Attendance 75% Rule Planner</h2>
+          </div>
+          <span class="mono-muted">UGC &amp; MRU End-Term Eligibility Criteria</span>
+        </div>
+
+        <div class="grid-2" style="align-items: center;">
+          <div>
+            <form method="get" action="{{ url_for('home') }}#attendance-tool">
+              <div class="form-group">
+                <label for="total">Total Lectures Conducted</label>
+                <input id="total" name="total" type="number" min="1" max="500" value="{{ attendance.total }}" class="input" required />
+              </div>
+              <div class="form-group">
+                <label for="attended">Lectures You Have Attended</label>
+                <input id="attended" name="attended" type="number" min="0" max="500" value="{{ attendance.attended }}" class="input" required />
+              </div>
+              <button type="submit" class="btn btn-dark" style="width: 100%; margin-bottom: 12px;">
+                Calculate Attendance Standing
+              </button>
+            </form>
+
+            <div class="filter-strip" style="margin-bottom: 0;">
+              <span class="mono-muted">Presets:</span>
+              {% for label, t, a in [('40 / 30', 40, 30), ('50 / 35', 50, 35), ('60 / 48', 60, 48), ('80 / 60', 80, 60)] %}
+                <a href="{{ url_for('home', total=t, attended=a) }}#attendance-tool" class="pill">{{ label }}</a>
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="card card-cream">
+            <div style="display: flex; justify-content: space-between; align-items: baseline;">
+              <span class="mono-muted">Current Percentage</span>
+              <span class="font-serif" style="font-size: 3.4rem; font-weight: 700; color: {% if attendance.eligible %}var(--green){% else %}var(--accent){% endif %};">
+                {{ "%.1f"|format(attendance.rate) }}%
+              </span>
+            </div>
+
+            <div class="progress-bar">
+              <div class="progress-fill {% if attendance.eligible %}progress-ok{% else %}progress-bad{% endif %}" style="width: {{ [attendance.rate, 100]|min }}%;"></div>
+            </div>
+
+            {% if attendance.eligible %}
+              <div class="font-mono" style="font-size: 0.76rem; color: var(--green); line-height: 1.5;">
+                <strong>Eligible for End-Term Exams!</strong><br />
+                You can safely miss up to <strong>{{ attendance.safe_to_miss }} upcoming classes</strong> and still stay at or above 75%.
+              </div>
+            {% else %}
+              <div class="font-mono" style="font-size: 0.76rem; color: var(--accent-dark); line-height: 1.5;">
+                <strong>Attendance Shortfall (Below 75%)</strong><br />
+                Attend your next <strong>{{ attendance.needed_for_75 }} consecutive lectures</strong> without absence to restore exam eligibility.
+              </div>
+            {% endif %}
+
+            <div style="padding-top: 12px; border-top: 1px solid var(--ink-faint); display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 0.68rem;">
+              <span style="color: var(--ink-muted);">Sync with iCloudEMS</span>
+              <a href="{{ url_for('tickets_page', new=1, prefill='Medical leave attendance appeal') }}" style="font-weight: 700;">Medical Leave Appeal →</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Campus Daily Pulse -->
+  <section class="section section-white">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <span class="mono-label">Daily Transit &amp; Amenities</span>
+          <h2>Student Campus Pulse</h2>
+        </div>
+        <span class="mono-muted">Real-time daily schedule reference</span>
+      </div>
+
+      <div class="grid-3">
+        <div class="card card-cream">
+          <span class="mono-label">Metro &amp; Highway Shuttles</span>
+          <p>Free feeder buses connect Sector 43 campus with Badkhal Mor Metro Station (Violet Line).</p>
+          <div class="font-mono" style="font-size: 0.7rem; display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--ink-faint);">
+            <div style="display: flex; justify-content: space-between;"><span>Badkhal Mor Feeder:</span><strong>Every 15 mins</strong></div>
+            <div style="display: flex; justify-content: space-between;"><span>South Delhi Route:</span><strong>17:15 &amp; 18:00</strong></div>
+            <div style="display: flex; justify-content: space-between;"><span>Gurgaon IFFCO Chowk:</span><strong>07:15 / 17:30</strong></div>
+          </div>
+        </div>
+
+        <div class="card card-cream">
+          <span class="mono-label">Dr. O.P. Bhalla Central Library</span>
+          <p>Block H · 4 levels with eco-bamboo sanctuary, Wi-Fi pods, and silent thesis rooms.</p>
+          <div class="font-mono" style="font-size: 0.7rem; display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--ink-faint);">
+            <div style="display: flex; justify-content: space-between;"><span>Circulation Desk:</span><strong>08:00 - 22:00</strong></div>
+            <div style="display: flex; justify-content: space-between;"><span>Eco-Turf Bamboo Floor:</span><strong style="color: var(--green);">Open</strong></div>
+            <div style="display: flex; justify-content: space-between;"><span>Exam Season Access:</span><strong style="color: var(--accent);">24/7 Overnight</strong></div>
+          </div>
+        </div>
+
+        <div class="card card-cream">
+          <span class="mono-label">Food &amp; Student Courtyards</span>
+          <p>Outdoor seating plazas between Blocks B, C &amp; D with multi-cuisine student dining.</p>
+          <div class="font-mono" style="font-size: 0.7rem; display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--ink-faint);">
+            <div style="display: flex; justify-content: space-between;"><span>Bunkyard Bistro &amp; Subway:</span><strong>08:30 - 20:00</strong></div>
+            <div style="display: flex; justify-content: space-between;"><span>Chaigaram &amp; Nescafe:</span><strong>Block C Lawn</strong></div>
+            <div style="display: flex; justify-content: space-between;"><span>Hostel Dining Halls:</span><strong>3 Meals Daily</strong></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Campus Visual Archive -->
+  <section id="gallery" class="section">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <span class="mono-label">Authentic Campus Documentation</span>
+          <h2>Campus Visual Archive &amp; Block Tour</h2>
+          <p>Explore real photographs of Block K steps, Samvaad auditorium, eco-bamboo library, and the Aravalli sports grounds.</p>
+        </div>
+        <div class="filter-strip" style="margin-bottom: 0;">
+          {% for cat in photo_categories %}
+            <a href="{{ url_for('home', photo_cat=cat) }}#gallery" class="pill {% if active_photo_cat == cat %}active{% endif %}">{{ cat }}</a>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="grid-3">
+        {% for photo in photos %}
+          <a href="{{ url_for('home', photo_cat=active_photo_cat, photo=photo.id) }}#gallery" class="gallery-card">
+            <div class="gallery-img-wrap">
+              <img src="{{ url_for('static', filename='images/' + photo.filename) }}" alt="{{ photo.title }}" />
+              {% if photo.block %}
+                <span class="photo-tag">{{ photo.block }}</span>
+              {% endif %}
+            </div>
+            <div class="gallery-body">
+              <span class="mono-label" style="font-size: 0.6rem;">{{ photo.location }}</span>
+              <h4>{{ photo.title }}</h4>
+              <p>{{ photo.description }}</p>
+              <div style="padding-top: 10px; border-top: 1px solid var(--ink-faint); display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 0.66rem;">
+                <span style="color: var(--ink-muted);">{{ photo.category }}</span>
+                <strong style="color: var(--ink);">View Details →</strong>
+              </div>
+            </div>
+          </a>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <!-- 4-Clan Championship Ecosystem -->
+  <section id="clan-section" class="section section-white">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <span class="mono-label">University Life-Skills Programme</span>
+          <h2>The 4-Clan Championship Ecosystem</h2>
+          <p>Points earned in hackathons, athletics, and cultural fests compete for the annual University Clan Trophy.</p>
+        </div>
+        <a href="{{ url_for('events_page') }}" class="btn">Browse Clan-Qualifying Events →</a>
+      </div>
+
+      <div class="grid-4">
+        {% for clan in clans %}
+          <div class="card" style="background: {{ clan.bgLight }}; border-color: {{ clan.borderColor }};">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span style="font-size: 1.65rem;">{{ clan.mascot }}</span>
+              <span class="badge" style="background: #fff; color: {{ clan.textColor }}; border-color: {{ clan.borderColor }}; font-weight: 700;">
+                {{ "{:,}".format(clan.points) }} PTS
+              </span>
+            </div>
+            <div>
+              <span class="mono-label" style="font-size: 0.6rem; color: {{ clan.textColor }};">Element of {{ clan.element }}</span>
+              <h3>{{ clan.name }}</h3>
+            </div>
+            <p>{{ clan.description }}</p>
+            <div style="margin-top: auto; padding-top: 10px; border-top: 1px solid var(--ink-faint); font-family: var(--font-mono); font-size: 0.68rem;">
+              <div style="font-style: italic; color: var(--ink-muted);">"{{ clan.motto }}"</div>
+              <div style="margin-top: 4px;"><strong>Lead:</strong> {{ clan.leader }}</div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <!-- Featured Upcoming Events -->
+  <section class="section section-soft" style="border-bottom: none;">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <span class="mono-label">Live On Campus</span>
+          <h2>Upcoming Events Across Blocks A to S</h2>
+        </div>
+        <a href="{{ url_for('events_page') }}" class="mono-label">Explore All {{ total_events }} Campus Events →</a>
+      </div>
+
+      <div class="grid-3">
+        {% for evt in upcoming_events %}
+          <div class="card">
+            <div style="display: flex; justify-content: space-between;">
+              <span class="badge badge-dark">{{ evt.block }}</span>
+              <span class="mono-label" style="font-size: 0.62rem;">{{ evt.registrationStatus }}</span>
+            </div>
+            <h3>{{ evt.title }}</h3>
+            <p style="flex: 1;">{{ evt.description }}</p>
+            <div style="padding-top: 12px; border-top: 1px solid var(--ink-faint); font-family: var(--font-mono); font-size: 0.68rem; color: var(--ink-muted);">
+              <div>{{ evt.date }} · {{ evt.time }}</div>
+              <div style="margin-top: 4px;">{{ evt.venueDetails }}</div>
+            </div>
+            <a href="{{ url_for('events_page', rsvp=evt.id) }}" class="btn btn-sm" style="width: 100%;">Get Admission Pass →</a>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <!-- Photo Detail Lightbox (server-rendered) -->
+  {% if selected_photo %}
+    <div class="modal-backdrop">
+      <div class="modal-card" style="max-width: 860px;">
+        <div class="modal-header">
+          <div style="display: flex; gap: 10px; align-items: center;">
+            <span class="badge badge-accent">{{ selected_photo.block or 'Campus View' }}</span>
+            <span class="mono-muted">{{ selected_photo.category }}</span>
+          </div>
+          <a href="{{ url_for('home', photo_cat=active_photo_cat) }}#gallery" class="close-btn">Close</a>
+        </div>
+        <div style="background: #111; margin-bottom: 18px;">
+          <img
+            src="{{ url_for('static', filename='images/' + selected_photo.filename) }}"
+            alt="{{ selected_photo.title }}"
+            style="width: 100%; max-height: 55vh; object-fit: contain; margin: 0 auto;"
+          />
+        </div>
+        <span class="mono-label">{{ selected_photo.location }}</span>
+        <h3 class="font-serif" style="font-size: 2rem; margin: 6px 0 8px;">{{ selected_photo.title }}</h3>
+        <p style="font-size: 0.88rem; color: var(--ink-muted); margin-bottom: 20px;">{{ selected_photo.description }}</p>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; border-top: 1px solid var(--ink-faint); padding-top: 16px;">
+          {% if selected_photo.block and selected_photo.block != 'Blocks A–S' %}
+            <a href="{{ url_for('campus_map', block=selected_photo.block) }}" class="btn btn-sm">Inspect {{ selected_photo.block }} in Map</a>
+          {% endif %}
+          <a href="{{ url_for('events_page') }}" class="btn btn-primary btn-sm">View Campus Events →</a>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+{% endblock %}

@@ -289,7 +289,7 @@ export const TicketCenter: React.FC<TicketCenterProps> = ({
                 24/7 SOS Support
               </h2>
               <p className="text-[0.85rem] leading-[1.4] opacity-90">
-                Immediate connection to Southfield Campus Police and Crisis counseling services. Always available.
+                Immediate connection to MRU Security Control Room (Block A / Gate 1) and DSW counseling services. Always available.
               </p>
             </div>
 
