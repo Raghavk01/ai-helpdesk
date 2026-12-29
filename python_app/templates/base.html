@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{% block title %}Manav Rachna University | Campus Helpdesk &amp; Events{% endblock %}</title>
-    <meta name="description" content="Manav Rachna University pure-Python campus portal for Events (Blocks A-S), Attendance 75% Planner, Grievances, AI Desk, Blocks Map, and CGPA Forecasting." />
+    <meta name="description" content="Manav Rachna University pure-Python campus portal for Events (Blocks A–Q), Attendance 75% Planner, Grievances, AI Desk, Blocks Map, and CGPA Forecasting." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,600&family=Inter:wght@300;400;500;600;700&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
@@ -19,7 +19,7 @@
       <a href="{{ url_for('home') }}" class="brand-logo">Manav Rachna University</a>
       <nav class="site-nav" aria-label="Main Navigation">
         <a href="{{ url_for('home') }}" class="{% if active_tab == 'home' %}active{% endif %}">Home &amp; Gallery</a>
-        <a href="{{ url_for('events_page') }}" class="{% if active_tab == 'events' %}active{% endif %}">Campus Events (Blocks A-S)</a>
+        <a href="{{ url_for('events_page') }}" class="{% if active_tab == 'events' %}active{% endif %}">Campus Events (Blocks A–Q)</a>
         <a href="{{ url_for('tickets_page') }}" class="{% if active_tab == 'tickets' %}active{% endif %}">Grievances &amp; Tickets</a>
         <a href="{{ url_for('ai_desk') }}" class="{% if active_tab == 'ai-desk' %}active{% endif %}">AI Assistant</a>
         <a href="{{ url_for('campus_map') }}" class="{% if active_tab == 'map' %}active{% endif %}">Blocks Map (A-S)</a>
@@ -81,7 +81,7 @@
         {% if not current_user %}
           <a href="{{ url_for('admin_login_page') }}">Admin Login</a>
         {% endif %}
-        <a href="{{ request.path }}?sos=1" class="sos-link">Emergency Control Room (Ext. 4111)</a>
+        <a href="{{ request.path }}?sos=1" class="sos-link">Campus Enquiry (0129-4268500)</a>
       </div>
     </footer>
 
@@ -111,18 +111,22 @@
 
           <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--ink-faint);">
             {% if sos_sent %}
-              <div class="flash flash-error" style="justify-content: center;">
-                Alert Logged: Location alert relayed to MRU Gate 1 Security Dispatch.
+              <div class="flash flash-error" style="justify-content: center; text-align: center;">
+                Alert logged locally in the portal only — this does not dispatch patrol automatically. Call MRU Campus Enquiry (<strong>0129-4268500</strong>), Proctor (<strong>0129-4268280</strong>), or Anti-Ragging (<strong>1800-180-5522</strong>) now.
+              </div>
+            {% elif sos_failed %}
+              <div class="flash flash-error" style="justify-content: center; text-align: center;">
+                Could not save your alert log. Call immediately: MRU Enquiry <strong>0129-4268500</strong> · Proctor <strong>0129-4268280</strong> · DSW <strong>0129-4268668</strong> · Anti-Ragging <strong>1800-180-5522</strong>.
               </div>
             {% else %}
               <form method="post" action="{{ url_for('dispatch_sos') }}">
                 <input type="hidden" name="next" value="{{ request.path }}" />
                 <div class="form-group">
-                  <label for="sos-location">Your Block / Location Note</label>
+                  <label for="sos-location">Optional Note for Portal Log (not live dispatch)</label>
                   <input id="sos-location" name="location" class="input" placeholder="e.g., Near Block K Steps or Aravalli Hostel" />
                 </div>
                 <button type="submit" class="btn btn-primary" style="width: 100%;">
-                  Dispatch Silent Location Alert to Patrol
+                  Save Note to Portal Log (Call Above First)
                 </button>
               </form>
             {% endif %}

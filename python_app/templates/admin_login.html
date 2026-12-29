@@ -1,7 +1,5 @@
 {% extends "base.html" %}
-{% block title %}
-  {% if mode == 'admin_setup' %}Initial Admin Setup{% else %}DSW Admin Login{% endif %} | Manav Rachna University
-{% endblock %}
+{% block title %}DSW Admin Login | Manav Rachna University{% endblock %}
 
 {% block content %}
   <div class="container" style="padding: 56px 24px 80px;">
@@ -12,71 +10,40 @@
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
             <path d="m9 12 2 2 4-4" />
           </svg>
-          <span>{% if mode == 'admin_setup' %}One-Time First-Run Setup{% else %}Restricted Administrator Access{% endif %}</span>
+          <span>Restricted Administrator Access</span>
         </div>
         <h1 class="font-serif" style="font-size: 2.3rem; font-weight: 600; margin: 0 0 6px; color: #ffffff;">
-          {% if mode == 'admin_setup' %}Create DSW Admin Account{% else %}DSW Admin Login{% endif %}
+          DSW Admin Login
         </h1>
         <p style="font-size: 0.82rem; color: rgba(255,255,255,0.72); margin: 0;">
-          {% if mode == 'admin_setup' %}
-            No administrator account exists in SQLite yet. Create one now (password hashed with scrypt). Setup locks permanently once claimed.
-          {% else %}
-            Sign in with your DSW Administrator credentials to manage event approvals, tickets, live Clan points, and official MRU web sync.
-          {% endif %}
+          Sign in with your DSW Administrator credentials to manage event approvals, tickets, live Clan points, and official MRU web sync.
         </p>
       </div>
 
       <div style="padding: 32px;">
-        {% if mode == 'admin_setup' %}
-          <form method="post" action="{{ url_for('admin_setup_page') }}">
-            <div class="form-group">
-              <label for="setup-user">Admin Username</label>
-              <input id="setup-user" name="username" class="input" value="admin" minlength="3" required />
-            </div>
-            <div class="form-group">
-              <label for="setup-name">Administrator Display Name</label>
-              <input id="setup-name" name="full_name" class="input" value="DSW Portal Administrator" required />
-            </div>
-            <div class="form-group">
-              <label for="setup-pass">Password (min 8 characters)</label>
-              <input id="setup-pass" name="password" type="password" class="input" minlength="8" required />
-            </div>
-            <div class="form-group">
-              <label for="setup-confirm">Confirm Admin Password</label>
-              <input id="setup-confirm" name="confirm_password" type="password" class="input" minlength="8" required />
-            </div>
-            <button type="submit" class="btn btn-primary" style="width: 100%;">Create Admin Account &amp; Lock Setup</button>
-          </form>
-          <div style="margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--ink-faint); display: flex; justify-content: space-between; align-items: center; font-size: 0.78rem;">
-            <a href="{{ url_for('admin_login_page') }}" class="mono-muted">← Admin Sign In</a>
-            <a href="{{ url_for('login_page') }}" style="color: var(--ink); font-weight: 700;">Student Login →</a>
-          </div>
-        {% else %}
-          {% if needs_admin_setup %}
-            <div class="flash flash-error" style="margin-bottom: 18px; display: block;">
-              <strong>No Admin account yet.</strong> Student accounts cannot access Admin.
-              <a href="{{ url_for('admin_setup_page') }}" style="text-decoration: underline; font-weight: 700; margin-left: 6px;">Create Admin Account →</a>
-            </div>
-          {% endif %}
-
-          <form method="post" action="{{ url_for('admin_login_page') }}">
-            <input type="hidden" name="next" value="{{ next_url }}" />
-            <div class="form-group">
-              <label for="admin-login-user">Admin Username</label>
-              <input id="admin-login-user" name="username" class="input" placeholder="admin" required />
-            </div>
-            <div class="form-group">
-              <label for="admin-login-pass">Password</label>
-              <input id="admin-login-pass" name="password" type="password" class="input" required />
-            </div>
-            <button type="submit" class="btn btn-primary" style="width: 100%;">Sign In to Admin Portal</button>
-          </form>
-
-          <div style="margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--ink-faint); display: flex; justify-content: space-between; align-items: center; font-size: 0.78rem; color: var(--ink-muted);">
-            <span>Looking for student tools?</span>
-            <a href="{{ url_for('login_page') }}" class="btn btn-sm">Student Login →</a>
+        {% if admin_missing %}
+          <div class="flash flash-error" style="margin-bottom: 18px; display: block;">
+            <strong>No Admin account configured yet.</strong> Set <code>MRU_ADMIN_PASSWORD</code> in your server <code>.env</code> file and restart the app to create the <code>admin</code> account securely.
           </div>
         {% endif %}
+
+        <form method="post" action="{{ url_for('admin_login_page') }}">
+          <input type="hidden" name="next" value="{{ next_url }}" />
+          <div class="form-group">
+            <label for="admin-login-user">Admin Username</label>
+            <input id="admin-login-user" name="username" class="input" placeholder="admin" required />
+          </div>
+          <div class="form-group">
+            <label for="admin-login-pass">Password</label>
+            <input id="admin-login-pass" name="password" type="password" class="input" required />
+          </div>
+          <button type="submit" class="btn btn-primary" style="width: 100%;">Sign In to Admin Portal</button>
+        </form>
+
+        <div style="margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--ink-faint); display: flex; justify-content: space-between; align-items: center; font-size: 0.78rem; color: var(--ink-muted);">
+          <span>Looking for student tools?</span>
+          <a href="{{ url_for('login_page') }}" class="btn btn-sm">Student Login →</a>
+        </div>
       </div>
     </div>
   </div>

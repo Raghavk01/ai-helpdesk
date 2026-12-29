@@ -91,13 +91,14 @@ class TestDatabaseAndAnalytics(unittest.TestCase):
 
     def test_idempotent_rsvp_checkin_awards_clan_points_once(self) -> None:
         clans_before = {c["name"]: c["points"] for c in db.list_clans(self.db_path)}
-        rsvp = db.create_rsvp(
+        rsvp, err = db.create_rsvp(
             event_id="EVT-MRU-101",
             student_name="Riya Verma",
             student_id="2024MRUCS0555",
             clan="Water Sharks",
             db_path=self.db_path,
         )
+        self.assertIsNone(err)
         self.assertIsNotNone(rsvp)
         pass_code = rsvp["passCode"]
         pts = rsvp["clanPoints"]
@@ -164,8 +165,11 @@ class TestDatabaseAndAnalytics(unittest.TestCase):
         self.assertNotIn("<script>", svg)
         self.assertIn("&lt;script&gt;", svg)
 
-        qr_svg, _ = analytics.generate_pass_qr_svg("http://localhost:5000/verify/MRU-PASS-123456")
+        qr_svg, is_real_qr = analytics.generate_pass_qr_svg("http://localhost:5000/verify/MRU-PASS-123456")
         self.assertIn("<svg", qr_svg)
+        if not is_real_qr:
+            self.assertIn("QR UNAVAILABLE", qr_svg)
+            self.assertIn("MRU-PASS-123456", qr_svg)
 
         result = analytics.compute_admin_analytics(
             db.list_events(include_unapproved=True, db_path=self.db_path),
@@ -176,6 +180,65 @@ class TestDatabaseAndAnalytics(unittest.TestCase):
         )
         self.assertEqual(result["kpis"]["approved_events"], 10)
         self.assertIn("clan_standings", result["charts"])
+
+    def test_rsvp_capacity_and_duplicate_block(self) -> None:
+        db.create_event(
+            {
+                "id": "EVT-CAP-1",
+                "title": "Tiny Seat Workshop",
+                "category": "Workshop & Masterclass",
+                "date": "2026-12-01",
+                "time": "10:00 AM",
+                "block": "Block B",
+                "venueDetails": "Block B · Seminar Room",
+                "organizer": "FET",
+                "description": "Capacity 1 test",
+                "approvalStatus": "approved",
+                "capacity": 1,
+            },
+            db_path=self.db_path,
+        )
+        first, err1 = db.create_rsvp("EVT-CAP-1", "Asha", "2024MRU001", "Air Falcons", db_path=self.db_path)
+        self.assertIsNotNone(first)
+        self.assertIsNone(err1)
+
+        dup, err_dup = db.create_rsvp("EVT-CAP-1", "Asha", "2024mru001", "Air Falcons", db_path=self.db_path)
+        self.assertIsNone(dup)
+        self.assertEqual(err_dup, "duplicate")
+
+        second, err_full = db.create_rsvp("EVT-CAP-1", "Rohan", "2024MRU002", "Wild Cats", db_path=self.db_path)
+        self.assertIsNone(second)
+        self.assertEqual(err_full, "full")
+
+    def test_web_event_queued_as_pending(self) -> None:
+        web_evt = {
+            "id": "EVT-WEB-PENDING",
+            "title": "Scraped Campus Summit",
+            "category": "Academic & Symposium",
+            "date": "2026-12-20",
+            "block": "Block A",
+            "venueDetails": "Block A · Hall",
+            "organizer": "MRU Web Notice",
+            "description": "Should require admin approval",
+            "sourceUrl": "https://manavrachna.edu.in/events/summit",
+        }
+        self.assertTrue(db.upsert_web_event(web_evt, db_path=self.db_path))
+        approved_ids = {e["id"] for e in db.list_events(include_unapproved=False, db_path=self.db_path)}
+        all_evts = {e["id"]: e for e in db.list_events(include_unapproved=True, db_path=self.db_path)}
+        self.assertNotIn("EVT-WEB-PENDING", approved_ids)
+        self.assertEqual(all_evts["EVT-WEB-PENDING"]["approvalStatus"], "pending")
+
+    def test_persistent_chat_history_handles_long_messages(self) -> None:
+        key = "anon:test-session-123456"
+        long_reply = "Campus guidance block. " * 200  # ~4.6 KB per message
+        for i in range(5):
+            db.append_chat_message(key, "user", f"Question {i}", "10:00 AM", db_path=self.db_path)
+            db.append_chat_message(key, "model", long_reply, "10:01 AM", sources=["Block A"], db_path=self.db_path)
+        history = db.get_chat_history(key, db_path=self.db_path)
+        self.assertEqual(len(history), 10)
+        self.assertIn("Campus guidance", history[-1]["text"])
+        db.clear_chat_history(key, db_path=self.db_path)
+        self.assertEqual(db.get_chat_history(key, db_path=self.db_path), [])
 
     def test_event_sync_allowlist_parsers_and_deduplication(self) -> None:
         import event_sync
@@ -227,7 +290,7 @@ class TestFlaskRoutes(unittest.TestCase):
     def setUp(self) -> None:
         self._tmpdir = tempfile.TemporaryDirectory()
         os.environ["MRU_DB_PATH"] = str(Path(self._tmpdir.name) / "http_mru.db")
-        os.environ.pop("MRU_ADMIN_PASSWORD", None)
+        os.environ["MRU_ADMIN_PASSWORD"] = "EnvAdminPassword1!"
         import importlib
         import app as mru_app
 
@@ -238,16 +301,41 @@ class TestFlaskRoutes(unittest.TestCase):
         self.client = self.app.test_client()
 
     def tearDown(self) -> None:
+        os.environ.pop("MRU_ADMIN_PASSWORD", None)
         self._tmpdir.cleanup()
 
     def test_public_pages_return_200(self) -> None:
-        for route in ("/", "/events", "/tickets", "/ai-desk", "/map", "/kb", "/gpa", "/directory", "/login", "/admin/login"):
+        for route in ("/", "/events", "/ai-desk", "/map", "/kb", "/gpa", "/directory", "/login", "/admin/login"):
             resp = self.client.get(route)
             self.assertEqual(resp.status_code, 200, f"Failed route {route}")
 
-    def test_admin_route_and_tickets_api_require_auth(self) -> None:
+    def test_anonymous_tickets_and_removed_setup_route(self) -> None:
+        tickets_resp = self.client.get("/tickets", follow_redirects=False)
+        self.assertEqual(tickets_resp.status_code, 302)
+        self.assertIn("/login", tickets_resp.headers.get("Location", ""))
+        self.assertEqual(self.client.get("/admin/setup").status_code, 404)
         self.assertEqual(self.client.get("/admin").status_code, 302)
         self.assertEqual(self.client.get("/api/tickets").status_code, 401)
+
+    def test_spoofed_ticket_reply_blocked_and_author_from_session(self) -> None:
+        # Register two students
+        self.client.post("/register", data={"username": "alice_mru", "full_name": "Alice", "password": "password123"})
+        self.client.post("/tickets/create", data={"title": "Alice issue", "description": "Need help"})
+        alice_tkt_id = [t for t in db.list_tickets() if t["title"] == "Alice issue"][0]["id"]
+        self.client.post("/logout")
+
+        self.client.post("/register", data={"username": "bob_mru", "full_name": "Bob", "password": "password123"})
+        # Bob cannot reply to Alice's ticket
+        spoof_resp = self.client.post(f"/tickets/{alice_tkt_id}/reply", data={"author": "DSW Admin (Official)", "text": "Fake"})
+        self.assertEqual(spoof_resp.status_code, 403)
+        self.client.post("/logout")
+
+        # Alice replies with a forged author field -> session name MUST be used
+        self.client.post("/login", data={"username": "alice_mru", "password": "password123"})
+        self.client.post(f"/tickets/{alice_tkt_id}/reply", data={"author": "DSW Admin (Official)", "text": "Real note", "isOfficial": "1"})
+        latest = db.get_ticket(alice_tkt_id)["updates"][-1]
+        self.assertEqual(latest["author"], "Alice")
+        self.assertFalse(latest["isOfficial"])
 
     def test_attendance_and_gpa_apis(self) -> None:
         att = self.client.get("/api/attendance?total=40&attended=28").get_json()
@@ -265,15 +353,17 @@ class TestFlaskRoutes(unittest.TestCase):
         ).get_json()
         self.assertAlmostEqual(gpa["term_gpa"], 10.0)
 
-    def test_admin_setup_login_and_csv_export_protection(self) -> None:
+        # Passing a list as grade must NOT trigger a 500 error
+        bad_grade = self.client.post(
+            "/api/gpa",
+            json={"courses": [{"code": "CS102", "credits": 3, "grade": ["O"]}]},
+        )
+        self.assertEqual(bad_grade.status_code, 200)
+
+    def test_admin_login_and_csv_export_protection(self) -> None:
         resp = self.client.post(
-            "/admin/setup",
-            data={
-                "username": "admin",
-                "full_name": "DSW Lead",
-                "password": "StrongAdminPassword1!",
-                "confirm_password": "StrongAdminPassword1!",
-            },
+            "/admin/login",
+            data={"username": "admin", "password": "EnvAdminPassword1!"},
             follow_redirects=True,
         )
         self.assertEqual(resp.status_code, 200)

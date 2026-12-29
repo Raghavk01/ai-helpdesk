@@ -14,6 +14,7 @@ interface TicketCenterProps {
   openEmergencyModal: () => void;
   prefillDescription?: string;
   setPrefillDescription?: (text: string) => void;
+  authToken?: string | null;
 }
 
 const CATEGORIES: TicketCategory[] = [
@@ -35,6 +36,7 @@ export const TicketCenter: React.FC<TicketCenterProps> = ({
   openEmergencyModal,
   prefillDescription = '',
   setPrefillDescription,
+  authToken,
 }) => {
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -72,14 +74,17 @@ export const TicketCenter: React.FC<TicketCenterProps> = ({
     if (!newDescription.trim() && !newTitle.trim()) return;
     setIsTriageLoading(true);
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
       const res = await fetch('/api/triage-ticket', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           title: newTitle,
           description: newDescription,
         }),
       });
+      if (!res.ok) return;
       const data = await res.json();
       setTriageResult(data);
       if (data.suggestedCategory && CATEGORIES.includes(data.suggestedCategory as TicketCategory)) {

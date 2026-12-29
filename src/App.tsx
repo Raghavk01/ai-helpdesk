@@ -37,7 +37,7 @@ export default function App() {
   // In-memory auth session state (never stored in localStorage/sessionStorage)
   const [currentUser, setCurrentUser] = useState<PortalUser | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(null);
-  const [needsAdminSetup, setNeedsAdminSetup] = useState<boolean>(false);
+  const [adminMissing, setAdminMissing] = useState<boolean>(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -45,8 +45,8 @@ export default function App() {
     fetch('/api/auth/status')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (active && data && typeof data.needsAdminSetup === 'boolean') {
-          setNeedsAdminSetup(data.needsAdminSetup);
+        if (active && data && typeof data.adminMissing === 'boolean') {
+          setAdminMissing(data.adminMissing);
         }
       })
       .catch(() => {});
@@ -426,10 +426,15 @@ export default function App() {
             openEmergencyModal={() => setIsEmergencyModalOpen(true)}
             prefillDescription={ticketPrefill}
             setPrefillDescription={setTicketPrefill}
+            authToken={authToken}
           />
         )}
         {activeTab === 'ai-desk' && (
-          <AIDesk onConvertChatToTicket={handleConvertChatToTicket} />
+          <AIDesk
+            onConvertChatToTicket={handleConvertChatToTicket}
+            authToken={authToken}
+            onRequireLogin={() => setActiveTab('login')}
+          />
         )}
         {activeTab === 'map' && <CampusMap />}
         {activeTab === 'kb' && (
@@ -440,10 +445,9 @@ export default function App() {
         {activeTab === 'login' && (
           <AuthView
             variant="student"
-            needsAdminSetup={needsAdminSetup}
+            adminMissing={adminMissing}
             notice={authNotice}
             onAuthSuccess={handleAuthSuccess}
-            onAdminClaimed={() => setNeedsAdminSetup(false)}
             onSwitchVariant={(target) => {
               setAuthNotice(null);
               setActiveTab(target === 'admin' ? 'admin-login' : 'login');
@@ -453,10 +457,9 @@ export default function App() {
         {activeTab === 'admin-login' && (
           <AuthView
             variant="admin"
-            needsAdminSetup={needsAdminSetup}
+            adminMissing={adminMissing}
             notice={authNotice}
             onAuthSuccess={handleAuthSuccess}
-            onAdminClaimed={() => setNeedsAdminSetup(false)}
             onSwitchVariant={(target) => {
               setAuthNotice(null);
               setActiveTab(target === 'admin' ? 'admin-login' : 'login');
@@ -483,10 +486,9 @@ export default function App() {
           ) : (
             <AuthView
               variant="admin"
-              needsAdminSetup={needsAdminSetup}
+              adminMissing={adminMissing}
               notice={authNotice || 'Please sign in with a DSW Administrator account to access the Admin Portal.'}
               onAuthSuccess={handleAuthSuccess}
-              onAdminClaimed={() => setNeedsAdminSetup(false)}
               onSwitchVariant={(target) => {
                 setAuthNotice(null);
                 setActiveTab(target === 'admin' ? 'admin-login' : 'login');
@@ -540,7 +542,7 @@ export default function App() {
             onClick={() => setIsEmergencyModalOpen(true)}
             className="text-[#c43a3a] font-semibold hover:underline cursor-pointer"
           >
-            Emergency Control Room (Ext. 4111)
+            Campus Enquiry (0129-4268500)
           </button>
         </div>
       </footer>

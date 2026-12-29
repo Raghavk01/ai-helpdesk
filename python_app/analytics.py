@@ -7,7 +7,6 @@ camera-scannable QR code SVGs are produced automatically for event E-Passes.
 
 from __future__ import annotations
 
-import hashlib
 from collections import Counter
 from typing import Any
 from xml.sax.saxutils import escape
@@ -147,9 +146,10 @@ def compute_admin_analytics(
 def generate_pass_qr_svg(payload: str, size: int = 164) -> tuple[str, bool]:
     """Return ``(svg_markup, is_real_qr)`` for an event E-Pass.
 
-    Uses the ``qrcode`` Python package when installed locally to output a
-    camera-scannable SVG QR code. Otherwise emits a deterministic pure-Python
-    21×21 verification matrix seal keyed from the pass URL/code.
+    Uses the ``qrcode`` Python package (listed in ``requirements.txt``) to output
+    a real camera-scannable SVG QR code. If ``qrcode`` is not installed in the
+    current environment, returns an honest text-based verification badge instead
+    of a misleading fake QR pattern.
     """
     if qrcode is not None:
         try:
@@ -164,55 +164,26 @@ def generate_pass_qr_svg(payload: str, size: int = 164) -> tuple[str, bool]:
             img = qr.make_image(image_factory=qrcode.image.svg.SvgPathImage)
             svg_bytes = img.to_string()
             svg_str = svg_bytes.decode("utf-8") if isinstance(svg_bytes, bytes) else str(svg_bytes)
-            # Ensure responsive sizing inside E-Pass card
             return svg_str, True
         except Exception:
             pass
 
-    # Pure-Python deterministic verification matrix (zero extra dependencies)
-    grid_n = 21
-    cell = size / grid_n
-    digest = hashlib.sha256(payload.encode("utf-8")).digest()
-    digest2 = hashlib.sha256((payload + "::mru-seal").encode("utf-8")).digest()
-    bits = digest + digest2  # 64 bytes = 512 bits
-
-    def in_finder(r: int, c: int) -> bool:
-        return (
-            (r < 7 and c < 7)
-            or (r < 7 and c >= grid_n - 7)
-            or (r >= grid_n - 7 and c < 7)
-        )
-
-    def finder_dark(r: int, c: int) -> bool:
-        lr = r if r < 7 else r - (grid_n - 7)
-        lc = c if c < 7 else c - (grid_n - 7)
-        if lr in (0, 6) or lc in (0, 6):
-            return True
-        if 2 <= lr <= 4 and 2 <= lc <= 4:
-            return True
-        return False
-
-    rects = [
-        f'<svg viewBox="0 0 {size} {size}" width="{size}" height="{size}" '
+    code_hint = payload.rsplit("/", 1)[-1][:24]
+    badge_svg = (
+        f'<svg viewBox="0 0 {size} 96" width="{size}" height="96" '
         'xmlns="http://www.w3.org/2000/svg" role="img" '
-        f'aria-label="Digital pass verification seal for {escape(payload)}">'
-        f'<rect width="{size}" height="{size}" fill="#ffffff"/>'
-    ]
-    bit_idx = 0
-    for r in range(grid_n):
-        for c in range(grid_n):
-            if in_finder(r, c):
-                dark = finder_dark(r, c)
-            else:
-                byte_val = bits[(bit_idx // 8) % len(bits)]
-                dark = bool((byte_val >> (bit_idx % 8)) & 1)
-                bit_idx += 1
-            if dark:
-                x = c * cell
-                y = r * cell
-                rects.append(
-                    f'<rect x="{x:.2f}" y="{y:.2f}" width="{cell + 0.1:.2f}" '
-                    f'height="{cell + 0.1:.2f}" fill="#1a1a1a"/>'
-                )
-    rects.append("</svg>")
-    return "".join(rects), False
+        f'aria-label="Manual pass verification code {escape(code_hint)}">'
+        f'<rect x="1" y="1" width="{size - 2}" height="94" fill="#fdfcf9" '
+        'stroke="#1a1a1a" stroke-dasharray="4 3" stroke-width="1.5"/>'
+        f'<text x="{size // 2}" y="34" text-anchor="middle" '
+        'font-family="Space Mono, monospace" font-size="9" fill="#991b1b" font-weight="700">'
+        'QR UNAVAILABLE</text>'
+        f'<text x="{size // 2}" y="54" text-anchor="middle" '
+        'font-family="Space Mono, monospace" font-size="10.5" fill="#1a1a1a" font-weight="700">'
+        f'{escape(code_hint)}</text>'
+        f'<text x="{size // 2}" y="74" text-anchor="middle" '
+        'font-family="Space Mono, monospace" font-size="8" fill="#555555">'
+        'Install qrcode for scan</text>'
+        '</svg>'
+    )
+    return badge_svg, False

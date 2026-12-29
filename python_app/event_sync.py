@@ -149,7 +149,7 @@ def extract_date_iso(text: str) -> str | None:
 
 def infer_block(text: str) -> str:
     """Map an announcement text or venue string to MRU Blocks A through S."""
-    m = re.search(r"\bBlock\s*[-–]?\s*([A-S])\b", text, re.IGNORECASE)
+    m = re.search(r"\bBlock\s*[-–]?\s*([ABCEFGHIJKLMNQ])\b", text, re.IGNORECASE)
     if m:
         return f"Block {m.group(1).upper()}"
     lower = text.lower()
@@ -160,9 +160,9 @@ def infer_block(text: str) -> str:
     if any(w in lower for w in ("moot", "law")):
         return "Block K"
     if any(w in lower for w in ("mriic", "fablab", "incubation", "startup")):
-        return "Block P"
+        return "Block I"
     if any(w in lower for w in ("shooting", "sports", "cricket", "utkrisht", "badminton")):
-        return "Block G"
+        return "Block Q"
     if any(w in lower for w in ("hackathon", "hackmor", "icass", "ai ", "cloud", "computing", "cse", "cst")):
         return "Block I"
     if any(w in lower for w in ("amphitheatre", "lawn", "hustle")):

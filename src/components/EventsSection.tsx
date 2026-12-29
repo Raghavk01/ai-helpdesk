@@ -162,7 +162,7 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
           Live Events & Block Directory
         </h1>
         <p className="text-sm sm:text-lg text-[rgba(26,26,26,0.55)] max-w-2xl mx-auto leading-relaxed">
-          Explore upcoming cultural fests, hackathons, sports clashes, and academic conferences taking place across <strong className="text-[#1a1a1a]">Blocks A through S</strong>.
+          Explore upcoming cultural fests, hackathons, sports clashes, and academic conferences taking place across <strong className="text-[#1a1a1a]">Blocks A through Q</strong>.
         </p>
       </div>
 
@@ -196,14 +196,14 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
             </div>
           </div>
 
-          {/* Block Selector Strip (Blocks A to S) */}
+          {/* Block Selector Strip (Verified Blocks) */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <span className="font-mono-space text-[0.65rem] text-[rgba(26,26,26,0.5)] uppercase tracking-wider">
-                Filter by Campus Block (Blocks A through S):
+                Filter by Verified Campus Block (A–Q):
               </span>
               <span className="font-mono-space text-[0.65rem] text-[#c43a3a] font-bold">
-                {selectedBlock === 'All' ? 'Showing All 19 Blocks' : `Selected: ${selectedBlock}`}
+                {selectedBlock === 'All' ? `Showing All ${ALL_BLOCKS.length} Blocks` : `Selected: ${selectedBlock}`}
               </span>
             </div>
 
@@ -630,7 +630,7 @@ export const EventsSection: React.FC<EventsSectionProps> = ({
                   DSW Event Scheduling Desk
                 </span>
                 <h3 className="font-serif-cormorant text-2xl font-semibold text-[#1a1a1a]">
-                  Propose Campus Event (Blocks A - S)
+                  Propose Campus Event (Blocks A–Q)
                 </h3>
               </div>
               <button

@@ -17,8 +17,10 @@ import copy
 import csv
 import io
 import json
+import logging
 import math
 import os
+import re
 import secrets
 import threading
 import time
@@ -79,6 +81,8 @@ ALLOWED_TICKET_CATS = set(TICKET_CATEGORIES)
 ALLOWED_PRIORITIES = set(TICKET_PRIORITIES)
 ALLOWED_STATUSES = set(TICKET_STATUSES)
 ALLOWED_GRADES = set(GRADE_SCALE.keys())
+MAX_GPA_COURSES = 20
+logger = logging.getLogger(__name__)
 
 DEPARTMENT_BY_CATEGORY = {
     "Academic": "Office of Academic Advising & Registrar (Block A)",
@@ -104,6 +108,21 @@ def get_current_user() -> dict[str, Any] | None:
 def is_admin() -> bool:
     user = get_current_user()
     return bool(user and user.get("role") == "admin")
+
+
+def login_required(view: Callable[..., Any]) -> Callable[..., Any]:
+    """Restrict access to any authenticated Student or Admin session."""
+
+    @wraps(view)
+    def wrapped(*args: Any, **kwargs: Any) -> Any:
+        if not get_current_user():
+            if request.path.startswith("/api/"):
+                return jsonify({"error": "Authentication required."}), 401
+            flash("Please sign in to access your tickets.", "error")
+            return redirect(url_for("login_page", next=request.path))
+        return view(*args, **kwargs)
+
+    return wrapped
 
 
 def admin_required(view: Callable[..., Any]) -> Callable[..., Any]:
@@ -304,8 +323,9 @@ def ask_gemini(message: str, history: list[dict[str, Any]]) -> tuple[str | None,
         if reply and reply.strip():
             return reply.strip(), None
         return None, "The AI service returned an empty response. Please try rephrasing your question."
-    except Exception as exc:  # pragma: no cover - runtime network/API error
-        return None, f"Unable to reach Gemini API: {exc}"
+    except Exception:  # pragma: no cover - runtime network/API error
+        logger.exception("Gemini chat request failed")
+        return None, "Unable to reach the AI assistant right now. Please try again later or browse the Knowledge Base."
 
 
 def triage_ticket_with_ai(title: str, description: str) -> dict[str, str]:
@@ -355,11 +375,13 @@ def inject_globals() -> dict[str, Any]:
     """Inject shared emergency overlay state, user session, and year into all templates."""
     show_sos = request.args.get("sos") == "1"
     sos_sent = session.pop("sos_sent", False)
+    sos_failed = session.pop("sos_failed", False)
     return {
         "current_year": datetime.now().year,
         "emergency_contacts": EMERGENCY_CONTACTS,
         "show_sos": show_sos,
         "sos_sent": sos_sent,
+        "sos_failed": sos_failed,
         "current_user": get_current_user(),
         "is_admin": is_admin(),
     }
@@ -409,12 +431,16 @@ def home() -> str:
 
 @app.route("/sos/dispatch", methods=["POST"])
 def dispatch_sos() -> Any:
-    """Log a silent campus emergency alert in SQLite and return to calling page."""
+    """Log an emergency note in SQLite and prompt the caller to dial MRU directly."""
     location_note = request.form.get("location", "Campus Area (Unverified)").strip()[:160]
     user = get_current_user()
     reporter = user["full_name"] if user else "Anonymous"
-    db.create_sos_alert(location_note or "Campus Area", reported_by=reporter)
-    session["sos_sent"] = True
+    try:
+        db.create_sos_alert(location_note or "Campus Area", reported_by=reporter)
+        session["sos_sent"] = True
+    except Exception:
+        logger.exception("Failed to write SOS alert to SQLite")
+        session["sos_failed"] = True
     next_url = safe_redirect_target(request.form.get("next"), "/")
     if "sos=1" not in next_url:
         sep = "&" if "?" in next_url else "?"
@@ -555,13 +581,19 @@ def rsvp_event_submit(event_id: str) -> Any:
     if clan not in get_allowed_clans():
         clan = "Wild Cats"
 
-    rsvp = db.create_rsvp(
+    rsvp, err = db.create_rsvp(
         event_id=event_id,
         student_name=student_name,
         student_id=student_id,
         clan=clan,
         user_id=user["id"] if user else None,
     )
+    if err == "duplicate":
+        flash("You have already RSVPed for this event with that Student ID or account.", "error")
+        return redirect(url_for("events_page"))
+    if err == "full":
+        flash("This event has reached full capacity and is no longer accepting RSVPs.", "error")
+        return redirect(url_for("events_page"))
     if not rsvp:
         flash("Event not found or not yet approved.", "error")
         return redirect(url_for("events_page"))
@@ -625,9 +657,17 @@ def checkin_pass(pass_code: str) -> Any:
 # ---------- Tickets & Grievances ----------
 
 @app.route("/tickets", methods=["GET"])
+@login_required
 def tickets_page() -> str:
-    """Grievances & Tickets tracker backed by SQLite."""
-    tickets = db.list_tickets()
+    """Grievances & Tickets tracker: admins see all, students see only their own."""
+    user = get_current_user()
+    assert user is not None
+    all_tickets = db.list_tickets()
+    tickets = (
+        all_tickets
+        if user["role"] == "admin"
+        else [t for t in all_tickets if t.get("userId") == user["id"]]
+    )
     status_filter = request.args.get("status", "All")
     cat_filter = request.args.get("category", "All")
     query = request.args.get("q", "").strip()
@@ -683,8 +723,11 @@ def tickets_page() -> str:
 
 
 @app.route("/tickets/create", methods=["POST"])
+@login_required
 def create_ticket() -> Any:
-    """Create a new campus grievance ticket in SQLite."""
+    """Create a new campus grievance ticket owned by the signed-in user."""
+    user = get_current_user()
+    assert user is not None
     title = request.form.get("title", "").strip()[:160]
     description = request.form.get("description", "").strip()[:1500]
     if not title or not description:
@@ -705,20 +748,6 @@ def create_ticket() -> Any:
     if priority not in ALLOWED_PRIORITIES:
         priority = "Medium"
 
-    user = get_current_user()
-    student_name = (
-        request.form.get("studentName", "").strip()[:100]
-        or (user["full_name"] if user else "Alex Rivera")
-    )
-    student_id = (
-        request.form.get("studentId", "").strip()[:40]
-        or (user["student_id"] if user and user.get("student_id") else "2024MRUCS0881")
-    )
-    student_email = (
-        request.form.get("studentEmail", "").strip()[:120]
-        or (user["email"] if user and user.get("email") else "student@mru.edu.in")
-    )
-
     department = DEPARTMENT_BY_CATEGORY.get(category, "Department of Student Welfare (Block J)")
     ticket_id = db.create_ticket(
         {
@@ -726,10 +755,10 @@ def create_ticket() -> Any:
             "description": description,
             "category": category,
             "priority": priority,
-            "user_id": user["id"] if user else None,
-            "studentName": student_name,
-            "studentId": student_id,
-            "studentEmail": student_email,
+            "user_id": user["id"],
+            "studentName": user["full_name"],
+            "studentId": user.get("student_id") or user["username"],
+            "studentEmail": user.get("email") or "not-provided@mru.edu.in",
             "departmentAssigned": department,
         }
     )
@@ -738,24 +767,26 @@ def create_ticket() -> Any:
 
 
 @app.route("/tickets/<ticket_id>/reply", methods=["POST"])
+@login_required
 def reply_ticket(ticket_id: str) -> Any:
-    """Append a reply; only authenticated Admins may change official status or flag official replies."""
+    """Append a reply; restricted to the ticket owner or Admin, always using session identity."""
+    user = get_current_user()
+    assert user is not None
     ticket = db.get_ticket(ticket_id)
     if not ticket:
         flash("Ticket not found.", "error")
         return redirect(url_for("tickets_page"))
 
-    user = get_current_user()
-    text = request.form.get("text", "").strip()[:1000]
-    author = (
-        request.form.get("author", "").strip()[:100]
-        or (user["full_name"] if user else "Student")
-    )
     admin_mode = is_admin()
+    if not admin_mode and ticket.get("userId") != user["id"]:
+        abort(403, description="You do not have permission to reply to this ticket.")
+
+    text = request.form.get("text", "").strip()[:1000]
+    official_flag = admin_mode and (request.form.get("isOfficial") == "1")
+    author = f"{user['full_name']} (Official)" if official_flag else user["full_name"]
     new_status = request.form.get("status", ticket["status"]) if admin_mode else None
     if new_status and new_status not in ALLOWED_STATUSES:
         new_status = None
-    official_flag = admin_mode and (request.form.get("isOfficial") == "1")
 
     db.add_ticket_update(
         ticket_id=ticket_id,
@@ -832,9 +863,9 @@ def login_page() -> Any:
 
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login_page() -> Any:
-    """Dedicated DSW Administrator Login page."""
+    """Dedicated DSW Administrator Login page (admin provisioned via MRU_ADMIN_PASSWORD)."""
     next_url = safe_redirect_target(request.values.get("next"), url_for("admin_portal"))
-    needs_admin_setup = (not db.has_admin_account()) and (not os.getenv("MRU_ADMIN_PASSWORD", "").strip())
+    admin_missing = not db.has_admin_account()
 
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -844,17 +875,15 @@ def admin_login_page() -> Any:
             flash("Invalid administrator username or password.", "error")
             return render_template(
                 "admin_login.html",
-                mode="login",
                 next_url=next_url,
-                needs_admin_setup=needs_admin_setup,
+                admin_missing=admin_missing,
             )
         if user["role"] != "admin":
             flash("That account is a Student account, not an Administrator. Please use an Admin account here.", "error")
             return render_template(
                 "admin_login.html",
-                mode="login",
                 next_url=next_url,
-                needs_admin_setup=needs_admin_setup,
+                admin_missing=admin_missing,
             )
         session["user"] = user
         session.modified = True
@@ -863,41 +892,9 @@ def admin_login_page() -> Any:
 
     return render_template(
         "admin_login.html",
-        mode="login",
         next_url=next_url,
-        needs_admin_setup=needs_admin_setup,
+        admin_missing=admin_missing,
     )
-
-
-@app.route("/admin/setup", methods=["GET", "POST"])
-def admin_setup_page() -> Any:
-    """One-time first-run Administrator claim form when no admin exists yet."""
-    if db.has_admin_account() or os.getenv("MRU_ADMIN_PASSWORD", "").strip():
-        flash("Administrator account is already configured. Please sign in.", "error")
-        return redirect(url_for("admin_login_page", next=url_for("admin_portal")))
-
-    if request.method == "POST":
-        username = request.form.get("username", "admin").strip()
-        full_name = request.form.get("full_name", "DSW Portal Administrator").strip()
-        password = request.form.get("password", "")
-        confirm = request.form.get("confirm_password", "")
-        if password != confirm:
-            flash("Passwords do not match.", "error")
-            return render_template("admin_login.html", mode="admin_setup", next_url=url_for("admin_portal"))
-
-        ok, msg = db.claim_initial_admin(username=username, full_name=full_name, password=password)
-        if not ok:
-            flash(msg, "error")
-            return render_template("admin_login.html", mode="admin_setup", next_url=url_for("admin_portal"))
-
-        user = db.authenticate_user(username, password)
-        if user:
-            session["user"] = user
-            session.modified = True
-        flash("Administrator account created and signed in. Setup is now locked.", "success")
-        return redirect(url_for("admin_portal"))
-
-    return render_template("admin_login.html", mode="admin_setup", next_url=url_for("admin_portal"))
 
 
 @app.route("/logout", methods=["POST"])
@@ -1129,21 +1126,28 @@ def api_gpa() -> Any:
     if not isinstance(courses_raw, list):
         return jsonify({"error": "'courses' must be a list."}), 400
     try:
-        prior_credits = max(0.0, min(300.0, float(payload.get("prior_credits", 45))))
-        prior_cgpa = max(0.0, min(10.0, float(payload.get("prior_cgpa", 8.20))))
-        target_cgpa = max(0.0, min(10.0, float(payload.get("target_cgpa", 8.60))))
+        prior_credits = float(payload.get("prior_credits", 45))
+        prior_cgpa = float(payload.get("prior_cgpa", 8.20))
+        target_cgpa = float(payload.get("target_cgpa", 8.60))
+        if not (math.isfinite(prior_credits) and math.isfinite(prior_cgpa) and math.isfinite(target_cgpa)):
+            return jsonify({"error": "Numeric fields must be finite numbers."}), 400
+        prior_credits = max(0.0, min(300.0, prior_credits))
+        prior_cgpa = max(0.0, min(10.0, prior_cgpa))
+        target_cgpa = max(0.0, min(10.0, target_cgpa))
     except (TypeError, ValueError):
         return jsonify({"error": "Invalid numeric credit or CGPA values."}), 400
 
     courses = []
-    for c in courses_raw[:20]:
+    for c in courses_raw[:MAX_GPA_COURSES]:
         if not isinstance(c, dict):
             continue
-        grade = c.get("grade", "A")
-        if grade not in ALLOWED_GRADES:
-            grade = "A"
+        grade_raw = c.get("grade", "A")
+        grade = grade_raw if isinstance(grade_raw, str) and grade_raw in ALLOWED_GRADES else "A"
         try:
-            cred = max(0.5, min(10.0, float(c.get("credits", 3.0))))
+            cred = float(c.get("credits", 3.0))
+            if not math.isfinite(cred):
+                cred = 3.0
+            cred = max(0.5, min(10.0, cred))
         except (TypeError, ValueError):
             cred = 3.0
         courses.append({"code": str(c.get("code", "CRS"))[:20], "credits": cred, "grade": grade})
@@ -1160,27 +1164,47 @@ def api_tickets() -> Response:
 
 # ---------- AI Desk, Map, Knowledge Base, GPA & Directory ----------
 
+def _get_chat_session_key() -> str:
+    """Return a short SQLite key for chat history so the cookie stays tiny."""
+    user = get_current_user()
+    if user:
+        return f"user:{user['id']}"
+    sid = session.get("chat_sid")
+    if not isinstance(sid, str) or len(sid) < 12:
+        sid = secrets.token_hex(16)
+        session["chat_sid"] = sid
+    return f"anon:{sid}"
+
+
+def _ensure_chat_greeting(session_key: str) -> list[dict[str, Any]]:
+    history = db.get_chat_history(session_key)
+    if not history:
+        db.append_chat_message(
+            session_key=session_key,
+            role="model",
+            text=(
+                "Namaste! I am Manav Rachna University's 24/7 AI Desk Assistant. "
+                "I can assist you with campus events, navigating Blocks A through S, the Clan system "
+                "(Wild Cats, Forest Rhinos, Air Falcons, Water Sharks), course registrations on iCloudEMS, "
+                "library hours in Block H, or DSW initiatives. How can I assist you today?"
+            ),
+            timestamp="Just now",
+            sources=["Manav Rachna University Catalog", "Department of Student Welfare (Block J)"],
+        )
+        history = db.get_chat_history(session_key)
+    return history
+
+
 @app.route("/ai-desk", methods=["GET"])
 def ai_desk() -> str:
-    """24/7 AI Campus Desk chat interface."""
-    if "chat_history" not in session:
-        session["chat_history"] = [
-            {
-                "role": "model",
-                "text": (
-                    "Namaste! I am Manav Rachna University's 24/7 AI Desk Assistant. "
-                    "I can assist you with campus events, navigating Blocks A through S, the Clan system "
-                    "(Wild Cats, Forest Rhinos, Air Falcons, Water Sharks), course registrations on iCloudEMS, "
-                    "library hours in Block H, or DSW initiatives. How can I assist you today?"
-                ),
-                "timestamp": "Just now",
-                "sources": ["Manav Rachna University Catalog", "Department of Student Welfare (Block J)"],
-            }
-        ]
+    """24/7 AI Campus Desk chat interface (history persisted in SQLite, not cookies)."""
+    session.pop("chat_history", None)
+    chat_key = _get_chat_session_key()
+    messages = _ensure_chat_greeting(chat_key)
     return render_template(
         "ai_desk.html",
         active_tab="ai-desk",
-        messages=session["chat_history"],
+        messages=messages,
         suggested_prompts=SUGGESTED_PROMPTS,
         api_configured=bool(GEMINI_API_KEY),
     )
@@ -1192,69 +1216,93 @@ def ai_desk_send() -> Any:
     if not message:
         return redirect(url_for("ai_desk"))
 
-    history = list(session.get("chat_history", []))
+    session.pop("chat_history", None)
+    chat_key = _get_chat_session_key()
+    history = _ensure_chat_greeting(chat_key)
     now_label = datetime.now().strftime("%I:%M %p")
-    history.append({"role": "user", "text": message, "timestamp": now_label})
+    db.append_chat_message(chat_key, "user", message, now_label)
 
-    reply, error = ask_gemini(message, history[:-1])
+    reply, error = ask_gemini(message, history)
     if reply:
-        history.append(
-            {
-                "role": "model",
-                "text": reply,
-                "timestamp": datetime.now().strftime("%I:%M %p"),
-                "sources": identify_sources(message),
-            }
+        db.append_chat_message(
+            chat_key,
+            "model",
+            reply,
+            datetime.now().strftime("%I:%M %p"),
+            sources=identify_sources(message),
         )
     else:
-        history.append(
-            {
-                "role": "model",
-                "text": error or "Unable to complete request.",
-                "timestamp": datetime.now().strftime("%I:%M %p"),
-                "sources": ["System Notice"],
-                "is_error": True,
-            }
+        db.append_chat_message(
+            chat_key,
+            "model",
+            error or "Unable to complete request.",
+            datetime.now().strftime("%I:%M %p"),
+            sources=["System Notice"],
+            is_error=True,
         )
-
-    session["chat_history"] = history[-16:]
-    session.modified = True
     return redirect(url_for("ai_desk"))
 
 
 @app.route("/ai-desk/reset", methods=["POST"])
 def ai_desk_reset() -> Any:
     session.pop("chat_history", None)
+    db.clear_chat_history(_get_chat_session_key())
     return redirect(url_for("ai_desk"))
+
+
+def _get_photos_for_block(block_letter: str) -> list[dict[str, Any]]:
+    """Return every archived campus photo belonging to ``block_letter`` (including ranges like Blocks A–B)."""
+    target = re.sub(r"^Block\s+", "", block_letter, flags=re.IGNORECASE).strip().upper()
+    seen: set[str] = set()
+    matches: list[dict[str, Any]] = []
+    for photo in CAMPUS_PHOTOS:
+        raw = str(photo.get("block", "")).strip()
+        is_exact = raw.upper() == block_letter.upper()
+        range_match = re.match(r"^Blocks\s+([A-Z])\s*[–-]\s*([A-Z])$", raw, flags=re.IGNORECASE)
+        in_range = False
+        if range_match and len(target) == 1:
+            start = ord(range_match.group(1).upper())
+            end = ord(range_match.group(2).upper())
+            code = ord(target)
+            in_range = min(start, end) <= code <= max(start, end)
+        if (is_exact or in_range) and photo["id"] not in seen:
+            seen.add(photo["id"])
+            matches.append(photo)
+    return matches
 
 
 @app.route("/map", methods=["GET"])
 def campus_map() -> str:
-    """Interactive Blocks A–S directory and visual campus map."""
+    """Interactive verified campus blocks directory and multi-photo viewer."""
     selected_block = request.args.get("block", "Block A")
-    filter_block = request.args.get("filter", "all")
-
-    if filter_block != "all" and filter_block not in ALLOWED_BLOCKS:
-        filter_block = "all"
-    if filter_block != "all":
-        selected_block = filter_block
+    if selected_block not in ALLOWED_BLOCKS:
+        selected_block = "Block A"
 
     selected_building = next(
         (b for b in CAMPUS_BUILDINGS if b["blockLetter"] == selected_block),
         CAMPUS_BUILDINGS[0],
     )
-    visible_buildings = [
-        b for b in CAMPUS_BUILDINGS if filter_block == "all" or b["blockLetter"] == filter_block
-    ]
+
+    block_photos = _get_photos_for_block(selected_building["blockLetter"])
+    photo_counts = {b["blockLetter"]: len(_get_photos_for_block(b["blockLetter"])) for b in CAMPUS_BUILDINGS}
+
+    try:
+        raw_idx = int(request.args.get("photo", "0"))
+    except ValueError:
+        raw_idx = 0
+    active_photo_idx = raw_idx % len(block_photos) if block_photos else 0
+    active_photo = block_photos[active_photo_idx] if block_photos else None
 
     return render_template(
         "map.html",
         active_tab="map",
         all_blocks=ALL_BLOCKS,
         all_buildings=CAMPUS_BUILDINGS,
-        visible_buildings=visible_buildings,
         selected_building=selected_building,
-        filter_block=filter_block,
+        block_photos=block_photos,
+        active_photo=active_photo,
+        active_photo_idx=active_photo_idx,
+        photo_counts=photo_counts,
     )
 
 
@@ -1331,10 +1379,12 @@ def gpa_update() -> Any:
     grades = request.form.getlist("grade")
 
     courses = []
-    for idx, code in enumerate(codes):
+    for idx, code in enumerate(codes[:MAX_GPA_COURSES]):
         grade = grades[idx] if idx < len(grades) and grades[idx] in ALLOWED_GRADES else "A"
         try:
             cred = max(0.5, min(10.0, float(credits_list[idx]))) if idx < len(credits_list) else 3.0
+            if not math.isfinite(cred):
+                cred = 3.0
         except ValueError:
             cred = 3.0
         title = titles[idx].strip()[:80] if idx < len(titles) else "Course"
@@ -1349,15 +1399,18 @@ def gpa_update() -> Any:
         )
 
     if action == "add":
-        courses.append(
-            {
-                "id": f"c-{len(courses) + 1}",
-                "code": f"CRS-{100 + len(courses) + 1}",
-                "title": "Elective Course",
-                "credits": 3.0,
-                "grade": "A",
-            }
-        )
+        if len(courses) < MAX_GPA_COURSES:
+            courses.append(
+                {
+                    "id": f"c-{len(courses) + 1}",
+                    "code": f"CRS-{100 + len(courses) + 1}",
+                    "title": "Elective Course",
+                    "credits": 3.0,
+                    "grade": "A",
+                }
+            )
+        else:
+            flash(f"You can forecast up to {MAX_GPA_COURSES} courses per term.", "error")
     elif action.startswith("remove:"):
         try:
             rm_idx = int(action.split(":", 1)[1])
@@ -1369,7 +1422,7 @@ def gpa_update() -> Any:
     if not courses:
         courses = copy.deepcopy(INITIAL_COURSES)
 
-    session["gpa_courses"] = courses
+    session["gpa_courses"] = courses[:MAX_GPA_COURSES]
     session["gpa_prior_credits"] = prior_credits
     session["gpa_prior_cgpa"] = prior_cgpa
     session["gpa_target_cgpa"] = target_cgpa

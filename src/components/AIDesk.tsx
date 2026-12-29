@@ -6,6 +6,8 @@ import { ChatMessage } from '../types';
 
 interface AIDeskProps {
   onConvertChatToTicket: (text: string) => void;
+  authToken?: string | null;
+  onRequireLogin?: () => void;
 }
 
 const SUGGESTED_PROMPTS = [
@@ -17,7 +19,7 @@ const SUGGESTED_PROMPTS = [
   'How do I register for events in Block M Auditorium?',
 ];
 
-export const AIDesk: React.FC<AIDeskProps> = ({ onConvertChatToTicket }) => {
+export const AIDesk: React.FC<AIDeskProps> = ({ onConvertChatToTicket, authToken, onRequireLogin }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
@@ -57,9 +59,11 @@ export const AIDesk: React.FC<AIDeskProps> = ({ onConvertChatToTicket }) => {
     setIsLoading(true);
 
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (authToken) headers.Authorization = `Bearer ${authToken}`;
       const response = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           message: textToSend,
           conversationHistory: messages.map((m) => ({
@@ -68,6 +72,21 @@ export const AIDesk: React.FC<AIDeskProps> = ({ onConvertChatToTicket }) => {
           })),
         }),
       });
+
+      if (response.status === 401) {
+        onRequireLogin?.();
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `auth-${Date.now()}`,
+            role: 'model',
+            text: 'Please sign in with your Student or Admin account to use the AI Campus Assistant.',
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            sources: ['Authentication Required'],
+          },
+        ]);
+        return;
+      }
 
       if (!response.ok) {
         throw new Error('Server returned an error');

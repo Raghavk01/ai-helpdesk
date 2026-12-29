@@ -217,6 +217,17 @@ def init_db(db_path: Path | None = None) -> None:
                 message TEXT NOT NULL,
                 ran_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS chat_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_key TEXT NOT NULL,
+                role TEXT NOT NULL CHECK(role IN ('user', 'model')),
+                text TEXT NOT NULL,
+                timestamp TEXT NOT NULL,
+                sources_json TEXT NOT NULL DEFAULT '[]',
+                is_error INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_chat_session_key ON chat_messages(session_key, id);
             """
         )
 
@@ -427,6 +438,7 @@ def _clan_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
 def _ticket_row_to_dict(row: sqlite3.Row, updates: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "id": row["id"],
+        "userId": row["user_id"],
         "title": row["title"],
         "description": row["description"],
         "category": row["category"],
@@ -697,7 +709,7 @@ def upsert_web_event(event: dict[str, Any], db_path: Path | None = None) -> bool
                 highlights_json, registration_status, approval_status, capacity,
                 registered_count, clan_points_awarded, entry_fee,
                 source_type, source_url, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, ?, ?, 'web_feed', ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, 'web_feed', ?, ?)
             """,
             (
                 event["id"],
@@ -774,8 +786,13 @@ def create_rsvp(
     clan: str,
     user_id: int | None = None,
     db_path: Path | None = None,
-) -> dict[str, Any] | None:
-    """Create a unique Event E-Pass and increment event registered count atomically."""
+) -> tuple[dict[str, Any] | None, str | None]:
+    """Create a unique Event E-Pass atomically, enforcing capacity and no duplicate RSVP.
+
+    Returns ``(rsvp_dict, None)`` on success or ``(None, error_code)`` where
+    ``error_code`` is one of ``'not_found'``, ``'full'``, or ``'duplicate'``.
+    """
+    norm_sid = student_id.strip().lower()
     conn = connect_db(db_path)
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -784,7 +801,25 @@ def create_rsvp(
         ).fetchone()
         if not evt:
             conn.rollback()
-            return None
+            return None, "not_found"
+
+        if user_id is not None:
+            dup = conn.execute(
+                "SELECT 1 FROM rsvps WHERE event_id = ? AND (user_id = ? OR LOWER(TRIM(student_id)) = ?)",
+                (event_id, user_id, norm_sid),
+            ).fetchone()
+        else:
+            dup = conn.execute(
+                "SELECT 1 FROM rsvps WHERE event_id = ? AND LOWER(TRIM(student_id)) = ?",
+                (event_id, norm_sid),
+            ).fetchone()
+        if dup:
+            conn.rollback()
+            return None, "duplicate"
+
+        if int(evt["registered_count"]) >= int(evt["capacity"]):
+            conn.rollback()
+            return None, "full"
 
         pass_code = f"MRU-PASS-{secrets.randbelow(900000) + 100000}"
         while conn.execute("SELECT 1 FROM rsvps WHERE pass_code = ?", (pass_code,)).fetchone():
@@ -818,7 +853,7 @@ def create_rsvp(
             "issuedAt": issued_at,
             "checkedIn": False,
             "checkedInAt": None,
-        }
+        }, None
     finally:
         conn.close()
 
@@ -1120,5 +1155,92 @@ def set_sos_status(alert_id: str, status: str, db_path: Path | None = None) -> b
         cur = conn.execute("UPDATE sos_alerts SET status = ? WHERE id = ?", (status, alert_id))
         conn.commit()
         return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+# ---------- Persistent AI Chat History (avoids 4 KB cookie overflow) ----------
+
+def get_chat_history(session_key: str, limit: int = 30, db_path: Path | None = None) -> list[dict[str, Any]]:
+    """Return recent chat turns stored in SQLite for the given session key."""
+    conn = connect_db(db_path)
+    try:
+        rows = conn.execute(
+            """
+            SELECT role, text, timestamp, sources_json, is_error
+            FROM chat_messages
+            WHERE session_key = ?
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            (session_key[:120], int(limit)),
+        ).fetchall()
+        out: list[dict[str, Any]] = []
+        for r in reversed(rows):
+            try:
+                sources = json.loads(r["sources_json"] or "[]")
+            except json.JSONDecodeError:
+                sources = []
+            msg: dict[str, Any] = {
+                "role": r["role"],
+                "text": r["text"],
+                "timestamp": r["timestamp"],
+                "sources": sources,
+            }
+            if r["is_error"]:
+                msg["is_error"] = True
+            out.append(msg)
+        return out
+    finally:
+        conn.close()
+
+
+def append_chat_message(
+    session_key: str,
+    role: str,
+    text: str,
+    timestamp: str,
+    sources: list[str] | None = None,
+    is_error: bool = False,
+    db_path: Path | None = None,
+) -> None:
+    """Persist one chat turn in SQLite and trim very old turns per session."""
+    if role not in {"user", "model"}:
+        return
+    conn = connect_db(db_path)
+    try:
+        conn.execute(
+            """
+            INSERT INTO chat_messages (session_key, role, text, timestamp, sources_json, is_error)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                session_key[:120],
+                role,
+                text[:4000],
+                timestamp[:40],
+                json.dumps(sources or [], ensure_ascii=False),
+                1 if is_error else 0,
+            ),
+        )
+        conn.execute(
+            """
+            DELETE FROM chat_messages
+            WHERE session_key = ? AND id NOT IN (
+                SELECT id FROM chat_messages WHERE session_key = ? ORDER BY id DESC LIMIT 40
+            )
+            """,
+            (session_key[:120], session_key[:120]),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def clear_chat_history(session_key: str, db_path: Path | None = None) -> None:
+    conn = connect_db(db_path)
+    try:
+        conn.execute("DELETE FROM chat_messages WHERE session_key = ?", (session_key[:120],))
+        conn.commit()
     finally:
         conn.close()

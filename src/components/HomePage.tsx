@@ -83,12 +83,12 @@ export const HomePage: React.FC<HomePageProps> = ({
             </div>
 
             <h1 className="font-serif-cormorant text-4xl sm:text-6xl lg:text-[4.2rem] font-light tracking-tight text-[#1a1a1a] leading-[1.05]">
-              Empowering Student Life Across <span className="italic font-normal underline decoration-[#c43a3a] decoration-1 underline-offset-8">Blocks A to S</span>
+              Empowering Student Life Across <span className="italic font-normal underline decoration-[#c43a3a] decoration-1 underline-offset-8">Blocks A to Q</span>
             </h1>
 
             <p className="text-sm sm:text-base text-[rgba(26,26,26,0.65)] leading-relaxed max-w-xl font-normal">
               Rooted in the eternal Vedic philosophy of <em>Vidyanatariksham</em> (Wisdom Beyond Horizons), 
-              Manav Rachna University’s lush 60-acre Aravalli campus unites 19 interconnected blocks. 
+              Manav Rachna University’s lush 60-acre Aravalli campus unites 14 verified campus blocks. 
               This unified digital portal is engineered to streamline collegiate life—from real-time attendance calculations and 4-clan championships to 24/7 library spaces and campus event passes.
             </p>
 
@@ -98,7 +98,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 onClick={() => onNavigateTab('events')}
                 className="px-5 py-2.5 bg-[#c43a3a] text-white text-xs font-mono-space tracking-wider uppercase hover:bg-[#a62b2b] transition-colors cursor-pointer flex items-center gap-2"
               >
-                <span>Campus Events (A-S)</span>
+                <span>Campus Events (A–Q)</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
 
@@ -115,14 +115,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                 className="px-5 py-2.5 border border-[#1a1a1a] text-[#1a1a1a] text-xs font-mono-space tracking-wider uppercase hover:bg-[#1a1a1a] hover:text-white transition-colors cursor-pointer flex items-center gap-2"
               >
                 <Compass className="w-3.5 h-3.5" />
-                <span>Explore 19 Blocks</span>
+                <span>Explore 14 Blocks</span>
               </button>
             </div>
 
             {/* Quick Stat Strip */}
             <div className="pt-6 border-t border-[rgba(26,26,26,0.08)] grid grid-cols-2 sm:grid-cols-4 gap-4">
               <div>
-                <span className="font-serif-cormorant text-3xl font-semibold text-[#1a1a1a]">19</span>
+                <span className="font-serif-cormorant text-3xl font-semibold text-[#1a1a1a]">14</span>
                 <span className="block font-mono-space text-[0.65rem] text-[rgba(26,26,26,0.55)] uppercase">Connected Blocks</span>
               </div>
               <div>
@@ -248,10 +248,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                 03
               </div>
               <h3 className="font-serif-cormorant text-xl font-bold text-[#1a1a1a]">
-                Effortless 19-Block Wayfinding
+                Effortless 14-Block Wayfinding
               </h3>
               <p className="text-xs text-[rgba(26,26,26,0.65)] leading-relaxed">
-                Never miss a classroom or lab. Complete floor plans, facility directories, and verified coordinates for all blocks from Block A to Block S.
+                Never miss a classroom or lab. Floor directories and verified campus photos for every official block from Block A to Block Q.
               </p>
               <div className="pt-2">
                 <button 
@@ -701,7 +701,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 Live On Campus
               </span>
               <h3 className="font-serif-cormorant text-2xl sm:text-4xl font-semibold text-[#1a1a1a] mt-1">
-                Upcoming Events Across Blocks A to S
+                Upcoming Events Across Blocks A to Q
               </h3>
             </div>
             <button

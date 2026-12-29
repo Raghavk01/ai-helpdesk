@@ -1,10 +1,9 @@
 """Static campus data and constants for Manav Rachna University (MRU), Faridabad."""
 
 ALL_BLOCKS = [
-    "Block A", "Block B", "Block C", "Block D", "Block E",
-    "Block F", "Block G", "Block H", "Block I", "Block J",
-    "Block K", "Block L", "Block M", "Block N", "Block O",
-    "Block P", "Block Q", "Block R", "Block S",
+    "Block A", "Block B", "Block C", "Block E", "Block F",
+    "Block G", "Block H", "Block I", "Block J", "Block K",
+    "Block L", "Block M", "Block N", "Block Q",
 ]
 
 EVENT_CATEGORIES = [
@@ -69,28 +68,23 @@ SUGGESTED_PROMPTS = [
 
 CAMPUS_SYSTEM_INSTRUCTION = """
 You are the official AI Campus Desk Assistant for "Manav Rachna University" (MRU), located in Sector 43, Aravalli Hills, Surajkund Badkhal Road, Faridabad, Haryana, India.
-Your role is to assist students, prospective applicants, faculty, and visitors with accurate, clear, empathetic, and actionable guidance regarding academic policies, campus events, block navigation (Blocks A through S), clans, grievance ticketing, and student welfare.
+Your role is to assist students, prospective applicants, faculty, and visitors with accurate, clear, empathetic, and actionable guidance regarding academic policies, campus events, verified campus blocks (Blocks A, B, C, E, F, G, H, I, J, K, L, M, N, and Q), clans, grievance ticketing, and student welfare.
 
-Key Campus Infrastructure & Blocks (A to S):
-- Block A: Central Administrative Complex, Vice Chancellor's Secretariat, Registrar Office, Board Room.
-- Block B: Faculty of Engineering & Technology (FET), Robotics & IoT Research Labs, Mechanical Engineering.
-- Block C: Central Lawns, Main Open-Air Amphitheatre, Concourse & Exhibition Grounds.
-- Block D: School of Leadership & Management (SLM), Executive Lecture Theatres.
-- Block E: Swami Vivekananda Peace Hall, Seminar Suites & Cultural Convention Center.
-- Block F: School of Applied Sciences, Chemistry, Physics, and Nanotechnology Research Centers.
-- Block G: World-class Indoor Sports Arena, 10m/25m Shooting Range, Badminton, Squash & Gymnasium.
-- Block H: Dr. O.P. Bhalla Central Memorial Library & Digital Resource Centre (24/7 during exam weeks).
-- Block I: Department of Computer Science & Technology (CST), AI/ML Centers of Excellence, Cloud Labs.
-- Block J: Department of Student Welfare (DSW), Student Activity Center, Clan HQ & Cultural Studios.
-- Block K: Faculty of Law, Chief Justice Moot Court Hall & Legal Aid Clinic.
-- Block L: School of Media Studies & Humanities, Broadcast TV Studio & Sound Design Labs.
-- Block M: Main University Auditorium (1,200 Seater), Convocation Arena & Stage.
-- Block N: Faculty of Behavioral & Social Sciences, Psychological Counseling Wing.
-- Block O: School of Dental Sciences & Physiotherapy Clinical Wing.
-- Block P: Manav Rachna Innovation and Incubation Centre (MRIIC), Startup Hatcheries.
-- Block Q: School of Architecture & Interior Design Studios.
-- Block R: International Affairs Centre & Foreign Language Institute.
-- Block S: Heavy Engineering Workshops, Foundry, Automotive Research & Testing Annex.
+Verified Campus Infrastructure & Blocks (manavrachna.edu.in):
+- Block A: Main Entrance, Administration, Corporate Relations & Career Development Centre, Block A Auditorium, Intel/Mitsubishi Labs, Peace Corridor, Nescafé outlet.
+- Block B: Academic Wing, Engineering Seminar Halls & Nescafé outlet.
+- Block C: Honda Automotive Research Centre, Central Lawns & Academic Promenade.
+- Block E: Student Facilitation Centre (SFC), Solar PV Systems & Kinwar Design Lab.
+- Block F: Centre for Media & Communications / Media Shala, Radio Manav Rachna, Registrar/Scholarship Desks & Disability Support Office.
+- Block G: School of Law, Mandala Auditorium ("Samvaad"), Moot Court & R.C. Lahoti Memorial Law Library.
+- Block H: School of Sciences, Board Room & Registration/Counselling Desks.
+- Block I: I-Block Auditorium, Management/Commerce, Quantum Computing & Network Labs, Pre-Incubation & Startup Unit (MRIIC).
+- Block J: School of Education & Humanities, DSW, Sports Science Centre & Outdoor Café Courtyard.
+- Block K: Faculty of Law, Constitution Memorial Foyer, K-Block Eco Reading Lounge & CST offices.
+- Block L: Department of Computer Science & Technology (CST) / Engineering.
+- Block M: Electronics & Communication Engineering (ECE) & Curved Glass Academic Wing.
+- Block N: Mechanical Engineering (ME) & Mathematics Departments.
+- Block Q: Indoor Sports Arena (Badminton, Billiards, Table Tennis, 10m Shooting Ranges), Fashion Studio, Culinary/Food Science, Physiotherapy & MRDC Wing.
 
 The Clan System & Campus Life:
 - The University features 4 official Student Clans:
@@ -110,11 +104,12 @@ Key Student Policies & Services:
 - Academic Year & Add/Drop: First 2 weeks of the semester; course registrations managed via iCloudEMS portal.
 - Grading System: 10-point CGPA scale (O=10, A+=9, A=8, B+=7, B=6, C=5, P=4, F=0).
 - Grievance Redressal: Formal complaints can be filed under Academic, Finance, Housing & Mess, IT Services, Library, or Health & Counseling. Resolved within 24-48 hours.
-- Emergency Contacts:
-  - 24/7 Campus Security & Control Room: (0129) 4259-111 / Ext. 4111
-  - DSW Helpline (Student Welfare): (0129) 4259-251 / Ext. 2510 (Block J)
-  - Medical Emergency Clinic & Ambulance: Ext. 2100 (Block O)
-  - Anti-Ragging Cell & Ombudsman: 1800-180-5522 (Toll Free) · antiragging@mru.edu.in
+- Emergency Contacts (verified from manavrachna.edu.in):
+  - MRU General Campus Enquiry: 0129-4268500 / 0129-4198000
+  - MRU Proctor Office: 0129-4268280
+  - Department of Student Welfare (DSW): 0129-4268668 · deanstudents@mru.edu.in (Block J, First Floor)
+  - National Anti-Ragging Helpline (24/7 Toll-Free): 1800-180-5522 · helpline@antiragging.in
+  - University Helpdesk Email: help@mru.edu.in
 
 Tone & Behavior:
 - Provide accurate block location details (e.g., "The Moot Court is in Block K, 2nd Floor").
@@ -124,23 +119,23 @@ Tone & Behavior:
 
 EMERGENCY_CONTACTS = [
     {
-        "title": "MRU Security & Quick Response Team",
-        "subtitle": "Main Gate 1 Control Room, Sector 43 patrol & night escort across Blocks A–S",
-        "phone": "(0129) 4259-111 · Ext. 4111",
-        "tel": "tel:01294259111",
+        "title": "MRU Campus Enquiry & Proctor Office",
+        "subtitle": "General campus desk (0129-4268500 / 0129-4198000) & Proctor Office (0129-4268280)",
+        "phone": "0129-4268500 · Proctor: 0129-4268280",
+        "tel": "tel:01294268500",
         "variant": "danger",
     },
     {
-        "title": "Dean Student Welfare (DSW) Helpline",
-        "subtitle": "Block J, Room 102 · Confidential mental health & student crisis support",
-        "phone": "(0129) 4259-251 · Ext. 2510",
-        "tel": "tel:01294259251",
+        "title": "Department of Student Welfare (DSW)",
+        "subtitle": "Block J, First Floor · deanstudents@mru.edu.in",
+        "phone": "0129-4268668",
+        "tel": "tel:01294268668",
         "variant": "accent",
     },
     {
-        "title": "Anti-Ragging Cell & Student Ombudsman",
-        "subtitle": "Zero-tolerance UGC & MRU Proctorial Board helpline (24/7 Toll-Free)",
-        "phone": "1800-180-5522 · antiragging@mru.edu.in",
+        "title": "National Anti-Ragging Helpline (24/7)",
+        "subtitle": "Toll-free national helpline · helpline@antiragging.in · help@mru.edu.in",
+        "phone": "1800-180-5522",
         "tel": "tel:18001805522",
         "variant": "neutral",
     },
@@ -314,8 +309,8 @@ INITIAL_EVENTS = [
         "category": "Workshop & Masterclass",
         "date": "2026-11-15",
         "time": "11:00 AM - 03:00 PM",
-        "block": "Block P",
-        "venueDetails": "Block P · MRIIC FabLab & Rapid Prototyping Bay P-04",
+        "block": "Block I",
+        "venueDetails": "Block I · Innovation & Incubation Prototyping Bay",
         "organizer": "Manav Rachna Innovation and Incubation Centre (MRIIC)",
         "facultyCoordinator": {
             "name": "Er. Amit Kumar",
@@ -410,8 +405,8 @@ INITIAL_EVENTS = [
         "category": "Technical & Hackathon",
         "date": "2026-11-28",
         "time": "10:30 AM - 03:30 PM",
-        "block": "Block S",
-        "venueDetails": "Block S · Heavy Engineering Workshop Bays S-101 to S-104",
+        "block": "Block C",
+        "venueDetails": "Block C · Honda Automotive Research & Testing Wing",
         "organizer": "SAE India MRU Collegiate Club & Mechanical Engineering Dept",
         "facultyCoordinator": {
             "name": "Dr. Joginder Singh",
@@ -425,7 +420,7 @@ INITIAL_EVENTS = [
         },
         "description": "Showcasing student-engineered Formula Student electric cars, regenerative braking rigs, and custom lithium-ion battery management circuits tested on live dynamometers.",
         "highlights": [
-            "Live test track hot laps behind Block S grounds",
+            "Live test track hot laps near Block C grounds",
             "Technical critique session by engineers from Hero MotoCorp & Maruti Suzuki",
             "Interactive driving simulator station for attendees",
         ],
@@ -635,7 +630,7 @@ FAQ_DATA = [
         "officerInCharge": "Mr. Rajesh Sharma, Head of Network Infrastructure",
         "contactEmail": "ithelpdesk@mru.edu.in",
         "officeHours": "Mon - Fri, 8:30 AM - 6:30 PM (Block H, Tech Centre)",
-        "answer": "High-speed Wi-Fi covers all academic blocks from Block A to Block S, hostels, and sports arenas. Use your official student email (e.g., rollno@mru.edu.in) as the identity.",
+        "answer": "High-speed Wi-Fi covers all academic blocks across campus (Blocks A through Q), hostels, and sports arenas. Use your official student email (e.g., rollno@mru.edu.in) as the identity.",
         "steps": [
             'Select "MRU-Secure" or "eduroam" on your laptop or smartphone.',
             "Enter your full institutional email address and network password.",
@@ -752,8 +747,8 @@ CAMPUS_DEPARTMENTS = [
     {
         "id": "dep-4",
         "name": "Manav Rachna Innovation and Incubation Centre (MRIIC)",
-        "building": "Block P (Innovation & FabLab Annex)",
-        "room": "Room P-101 (Incubation Desk)",
+        "building": "Block I (Pre-Incubation & Startup Unit)",
+        "room": "Innovation & Incubation Desk",
         "phone": "(0129) 4259-410",
         "email": "mriic@mru.edu.in",
         "hours": "Mon - Sat, 9:00 AM - 6:00 PM",
@@ -829,21 +824,6 @@ CAMPUS_BUILDINGS = [
         "floors": [
             {"floor": "Central Ground", "departments": ["Open Lawn for Annual Fests, Exhibitions & Clan Gatherings"]},
             {"floor": "Perimeter", "departments": ["Stepped Seating Plazas", "Connecting Archways"]},
-        ],
-    },
-    {
-        "id": "bldg-d",
-        "name": "Block D: School of Leadership & Management (SLM)",
-        "code": "Block D",
-        "blockLetter": "Block D",
-        "category": "Academic",
-        "description": "Academic wing dedicated to management lectures, case-study classrooms, and corporate interaction spaces.",
-        "hours": "Mon - Fri: 8:30 AM - 6:00 PM",
-        "image": None,
-        "coordinates": {"x": 62, "y": 32},
-        "floors": [
-            {"floor": "Ground Floor", "departments": ["Executive Classrooms", "Faculty Suites"]},
-            {"floor": "1st Floor", "departments": ["Case Study Seminar Rooms", "Corporate Discussion Rooms"]},
         ],
     },
     {
@@ -998,78 +978,18 @@ CAMPUS_BUILDINGS = [
         ],
     },
     {
-        "id": "bldg-o",
-        "name": "Block O: Allied Health & Academic Support Wing",
-        "code": "Block O",
-        "blockLetter": "Block O",
-        "category": "Health",
-        "description": "Health sciences support rooms, physiotherapy teaching units, and campus first-aid access.",
-        "hours": "Mon - Sat: 9:00 AM - 4:30 PM",
-        "image": None,
-        "coordinates": {"x": 84, "y": 45},
-        "floors": [
-            {"floor": "Ground Floor", "departments": ["Campus Medical Clinic & First Aid Access"]},
-            {"floor": "1st Floor", "departments": ["Allied Health & Rehabilitation Teaching Rooms"]},
-        ],
-    },
-    {
-        "id": "bldg-p",
-        "name": "Block P: MRIIC Innovation, Incubation & Prototyping Studio",
-        "code": "Block P",
-        "blockLetter": "Block P",
-        "category": "Innovation",
-        "description": "Startup incubation and design prototyping hub featuring scale model-making workbenches, rapid prototyping labs, and IPR advisory offices.",
-        "hours": "Mon - Sat: 9:00 AM - 8:00 PM",
-        "image": "mru_lab_prototyping.webp",
-        "coordinates": {"x": 18, "y": 55},
-        "floors": [
-            {"floor": "Ground Floor", "departments": ["Rapid Prototyping & Architectural Model Studio"]},
-            {"floor": "1st Floor", "departments": ["MRIIC Startup Co-Working & IPR Cell"]},
-        ],
-    },
-    {
         "id": "bldg-q",
         "name": "Block Q: Indoor Sports Arena, Fashion Studio & MRDC Wing",
         "code": "Block Q",
         "blockLetter": "Block Q",
         "category": "Recreation",
-        "description": "Houses the 7,000 sq. ft. Manav Rachna Sports Academy indoor arena (badminton, billiards, table tennis) in the basement, Fashion & Design Studios, Nescafé Q-Block, health services, and MRDC / SDS academic counters.",
+        "description": "Houses the 7,000 sq. ft. Manav Rachna Sports Academy indoor arena (badminton, billiards, table tennis, and 10m shooting ranges) in the basement, Fashion & Design Studios, Nescafé Q-Block, health services, and MRDC / SDS academic counters.",
         "hours": "Mon - Sat: 6:00 AM - 8:30 PM",
         "image": "mru_sports_arena.webp",
-        "coordinates": {"x": 30, "y": 78},
+        "coordinates": {"x": 30, "y": 74},
         "floors": [
-            {"floor": "Basement Level", "departments": ["Indoor Sports Arena (Badminton Courts, Billiards, Table Tennis, Chess)"]},
+            {"floor": "Basement Level", "departments": ["Indoor Sports Arena (Badminton Courts, Billiards, Table Tennis, Chess)", "10m Air Rifle & Pistol Shooting Ranges"]},
             {"floor": "Ground & Upper", "departments": ["Nescafé Q-Block", "Fashion & Design Studio", "MRDC / SDS Academic Counter"]},
-        ],
-    },
-    {
-        "id": "bldg-r",
-        "name": "Block R: International Affairs & Language Wing",
-        "code": "Block R",
-        "blockLetter": "Block R",
-        "category": "Academic",
-        "description": "International student partnerships, exchange guidance desks, and foreign language classrooms.",
-        "hours": "Mon - Fri: 9:00 AM - 5:00 PM",
-        "image": None,
-        "coordinates": {"x": 80, "y": 76},
-        "floors": [
-            {"floor": "Ground Floor", "departments": ["International Exchange Desk"]},
-            {"floor": "1st Floor", "departments": ["Language Training Labs"]},
-        ],
-    },
-    {
-        "id": "bldg-s",
-        "name": "Block S: Heavy Engineering Workshops & Automotive Annex",
-        "code": "Block S",
-        "blockLetter": "Block S",
-        "category": "Academic",
-        "description": "Mechanical engineering workshops, machining bays, welding shops, and automotive project testing spaces.",
-        "hours": "Mon - Sat: 8:00 AM - 6:00 PM",
-        "image": None,
-        "coordinates": {"x": 15, "y": 70},
-        "floors": [
-            {"floor": "Ground Bay", "departments": ["Machining & Fabrication Workshop", "Welding & Foundry Bay"]},
-            {"floor": "Annex Bay", "departments": ["Automotive & EV Student Team Garage"]},
         ],
     },
 ]
@@ -1270,8 +1190,8 @@ CAMPUS_PHOTOS = [
         "filename": "mru_lab_prototyping.webp",
         "title": "MRIIC Prototyping & Model-Making Studio",
         "category": "Academic Blocks",
-        "block": "Block P",
-        "location": "Block P · Design & Prototyping Lab (manavrachna.edu.in)",
+        "block": "Block I",
+        "location": "Block I · Innovation & Prototyping Studio (manavrachna.edu.in)",
         "description": "Official lab view showing architectural scale models, structural prototypes, and collaborative studio benches inside the innovation & design wing.",
     },
     {

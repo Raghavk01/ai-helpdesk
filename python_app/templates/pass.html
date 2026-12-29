@@ -39,7 +39,7 @@
 
       <div style="padding: 18px; border: 1px dashed var(--ink); background: var(--bg); text-align: center;">
         <div class="mono-muted" style="margin-bottom: 10px;">
-          {% if is_real_qr %}Scannable QR Verification Code{% else %}Digital Pass Verification Matrix{% endif %}
+          {% if is_real_qr %}Scannable QR Verification Code{% else %}Pass Verification Code (manual check-in){% endif %}
         </div>
         <div class="qr-box">{{ qr_svg|safe }}</div>
         <div class="font-mono" style="font-size: 1rem; font-weight: 700; letter-spacing: 0.14em; margin-top: 10px;">{{ ticket_pass.passCode }}</div>

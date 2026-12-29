@@ -2,6 +2,7 @@ import express, { Request, Response } from 'express';
 import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs';
+import os from 'os';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
@@ -14,7 +15,23 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
+app.use(express.json({ limit: '64kb' }));
+
+// Block direct HTTP access to internal data, env files, or Python source
+app.use((req: Request, res: Response, next) => {
+  const reqPath = (req.path || '').toLowerCase();
+  if (
+    reqPath.startsWith('/data/') ||
+    reqPath === '/data' ||
+    reqPath.startsWith('/python_app') ||
+    reqPath.startsWith('/.env') ||
+    reqPath.startsWith('/.git') ||
+    reqPath.includes('preview_users.json')
+  ) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  return next();
+});
 
 // Initialize GoogleGenAI SDK server-side
 const ai = new GoogleGenAI({
@@ -28,28 +45,23 @@ const ai = new GoogleGenAI({
 
 const CAMPUS_SYSTEM_INSTRUCTION = `
 You are the official AI Campus Desk Assistant for "Manav Rachna University" (MRU), located in Sector 43, Aravalli Hills, Surajkund Badkhal Road, Faridabad, Haryana, India.
-Your role is to assist students, prospective applicants, faculty, and visitors with accurate, clear, empathetic, and actionable guidance regarding academic policies, campus events, block navigation (Blocks A through S), clans, grievance ticketing, and student welfare.
+Your role is to assist students, prospective applicants, faculty, and visitors with accurate, clear, empathetic, and actionable guidance regarding academic policies, campus events, verified campus blocks (Blocks A, B, C, E, F, G, H, I, J, K, L, M, N, and Q), clans, grievance ticketing, and student welfare.
 
-Key Campus Infrastructure & Blocks (A to S):
-- Block A: Central Administrative Complex, Vice Chancellor's Secretariat, Registrar Office, Board Room.
-- Block B: Faculty of Engineering & Technology (FET), Robotics & IoT Research Labs, Mechanical Engineering.
-- Block C: Central Lawns, Main Open-Air Amphitheatre, Concourse & Exhibition Grounds.
-- Block D: School of Leadership & Management (SLM), Executive Lecture Theatres.
-- Block E: Swami Vivekananda Peace Hall, Seminar Suites & Cultural Convention Center.
-- Block F: School of Applied Sciences, Chemistry, Physics, and Nanotechnology Research Centers.
-- Block G: World-class Indoor Sports Arena, 10m/25m Shooting Range, Badminton, Squash & Gymnasium.
-- Block H: Dr. O.P. Bhalla Central Memorial Library & Digital Resource Centre (24/7 during exam weeks).
-- Block I: Department of Computer Science & Technology (CST), AI/ML Centers of Excellence, Cloud Labs.
-- Block J: Department of Student Welfare (DSW), Student Activity Center, Clan HQ & Cultural Studios.
-- Block K: Faculty of Law, Chief Justice Moot Court Hall & Legal Aid Clinic.
-- Block L: School of Media Studies & Humanities, Broadcast TV Studio & Sound Design Labs.
-- Block M: Main University Auditorium (1,200 Seater), Convocation Arena & Stage.
-- Block N: Faculty of Behavioral & Social Sciences, Psychological Counseling Wing.
-- Block O: School of Dental Sciences & Physiotherapy Clinical Wing.
-- Block P: Manav Rachna Innovation and Incubation Centre (MRIIC), Startup Hatcheries.
-- Block Q: School of Architecture & Interior Design Studios.
-- Block R: International Affairs Centre & Foreign Language Institute.
-- Block S: Heavy Engineering Workshops, Foundry, Automotive Research & Testing Annex.
+Verified Campus Infrastructure & Blocks (manavrachna.edu.in):
+- Block A: Main Entrance, Administration, Corporate Relations & Career Development Centre, Block A Auditorium, Intel/Mitsubishi Labs, Peace Corridor, Nescafé outlet.
+- Block B: Academic Wing, Engineering Seminar Halls & Nescafé outlet.
+- Block C: Honda Automotive Research Centre, Central Lawns & Academic Promenade.
+- Block E: Student Facilitation Centre (SFC), Solar PV Systems & Kinwar Design Lab.
+- Block F: Centre for Media & Communications / Media Shala, Radio Manav Rachna, Registrar/Scholarship Desks & Disability Support Office.
+- Block G: School of Law, Mandala Auditorium ("Samvaad"), Moot Court & R.C. Lahoti Memorial Law Library.
+- Block H: School of Sciences, Board Room & Registration/Counselling Desks.
+- Block I: I-Block Auditorium, Management/Commerce, Quantum Computing & Network Labs, Pre-Incubation & Startup Unit (MRIIC).
+- Block J: School of Education & Humanities, DSW, Sports Science Centre & Outdoor Café Courtyard.
+- Block K: Faculty of Law, Constitution Memorial Foyer, K-Block Eco Reading Lounge & CST offices.
+- Block L: Department of Computer Science & Technology (CST) / Engineering.
+- Block M: Electronics & Communication Engineering (ECE) & Curved Glass Academic Wing.
+- Block N: Mechanical Engineering (ME) & Mathematics Departments.
+- Block Q: Indoor Sports Arena (Badminton, Billiards, Table Tennis, 10m Shooting Ranges), Fashion Studio, Culinary/Food Science, Physiotherapy & MRDC Wing.
 
 The Clan System & Campus Life:
 - The University features 4 official Student Clans:
@@ -68,11 +80,12 @@ Key Student Policies & Services:
 - Academic Year & Add/Drop: First 2 weeks of the semester; course registrations managed via iCloudEMS portal.
 - Grading System: 10-point CGPA scale (10.0 scale, with Letter Grades O, A+, A, B+, B, C, P, F).
 - Grievance Redressal: Formal complaints can be filed under Academic, Finance, Hostel/Mess, IT/Wi-Fi, Library, or DSW. Resolved within 24-48 hours.
-- Emergency Contacts:
-  - 24/7 Campus Security & Control Room: (0129) 4259-111 / +91 95602 99000
-  - DSW Helpline (Student Welfare): (0129) 4259-000 (Block J)
-  - Medical Emergency Clinic & Ambulance: Ext. 2100 (Block O / Clinic)
-  - Women's Anti-Harassment & Anti-Ragging Cell: 1800-180-5522 (Toll Free)
+- Emergency Contacts (verified from manavrachna.edu.in):
+  - MRU General Campus Enquiry: 0129-4268500 / 0129-4198000
+  - MRU Proctor Office: 0129-4268280
+  - Department of Student Welfare (DSW): 0129-4268668 · deanstudents@mru.edu.in (Block J, First Floor)
+  - National Anti-Ragging Helpline (24/7 Toll-Free): 1800-180-5522 · helpline@antiragging.in
+  - University Helpdesk Email: help@mru.edu.in
 
 Tone & Behavior:
 - Provide accurate block location details (e.g., "The Moot Court is in Block K, 2nd Floor").
@@ -80,40 +93,68 @@ Tone & Behavior:
 - Keep responses encouraging, well-structured with bullet points, and collegiate.
 `;
 
-// AI Campus Chat Endpoint
-app.post('/api/chat', async (req: Request, res: Response) => {
-  try {
-    const { message, conversationHistory = [] } = req.body;
+// Simple per-user sliding-window rate limiter for AI routes
+const aiRateBuckets = new Map<string, number[]>();
+const AI_RATE_LIMIT = 20;
+const AI_RATE_WINDOW_MS = 60_000;
 
-    if (!message || typeof message !== 'string') {
+function checkAiRateLimit(key: string): boolean {
+  const now = Date.now();
+  const recent = (aiRateBuckets.get(key) || []).filter((t) => now - t < AI_RATE_WINDOW_MS);
+  if (recent.length >= AI_RATE_LIMIT) {
+    aiRateBuckets.set(key, recent);
+    return false;
+  }
+  recent.push(now);
+  aiRateBuckets.set(key, recent);
+  return true;
+}
+
+// AI Campus Chat Endpoint (authenticated, rate-limited, input-capped)
+app.post('/api/chat', async (req: Request, res: Response) => {
+  const user = getAuthUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Please sign in to use the AI Campus Assistant.' });
+  }
+  if (!checkAiRateLimit(`chat:${user.id}`)) {
+    return res.status(429).json({ error: 'Rate limit reached. Please wait a minute before sending another message.' });
+  }
+
+  try {
+    const rawMessage = req.body?.message;
+    const conversationHistory = req.body?.conversationHistory;
+
+    if (!rawMessage || typeof rawMessage !== 'string') {
       return res.status(400).json({ error: 'Message is required.' });
+    }
+    const message = rawMessage.trim().slice(0, 1200);
+    if (!message) {
+      return res.status(400).json({ error: 'Message cannot be empty.' });
     }
 
     if (!process.env.GEMINI_API_KEY) {
-      // Fallback response if API key is not configured in environment
       return res.json({
         reply: `Thank you for reaching out to the Manav Rachna University Helpdesk. Here is the campus guidance for your query: "${message}". Please visit the DSW Office in Block J or the Registrar in Block A (Ground Floor) for immediate in-person assistance.`,
         sources: ['MRU Student Handbook', 'Department of Student Welfare (Block J)'],
       });
     }
 
-    // Build chat contents including recent history
     const contents: any[] = [];
-    
-    // Add up to 6 previous history turns
     if (Array.isArray(conversationHistory)) {
       const recentHistory = conversationHistory.slice(-6);
       for (const turn of recentHistory) {
-        if (turn.role === 'user' || turn.role === 'model') {
-          contents.push({
-            role: turn.role,
-            parts: [{ text: turn.text || turn.content || '' }],
-          });
+        if (turn && (turn.role === 'user' || turn.role === 'model')) {
+          const text = String(turn.text || turn.content || '').slice(0, 1200);
+          if (text) {
+            contents.push({
+              role: turn.role,
+              parts: [{ text }],
+            });
+          }
         }
       }
     }
 
-    // Add current user message
     contents.push({
       role: 'user',
       parts: [{ text: message }],
@@ -121,7 +162,7 @@ app.post('/api/chat', async (req: Request, res: Response) => {
 
     const response = await ai.models.generateContent({
       model: 'gemini-3.8-flash',
-      contents: contents,
+      contents,
       config: {
         systemInstruction: CAMPUS_SYSTEM_INSTRUCTION,
         temperature: 0.7,
@@ -129,8 +170,6 @@ app.post('/api/chat', async (req: Request, res: Response) => {
     });
 
     const reply = response.text || 'I apologize, but I could not formulate a response. Please check with the Student Services Desk.';
-    
-    // Identify relevant campus departments based on query keywords
     const lower = message.toLowerCase();
     const sources: string[] = [];
     if (lower.includes('fee') || lower.includes('tuition') || lower.includes('scholarship') || lower.includes('aid')) {
@@ -152,24 +191,29 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       sources.push('Manav Rachna University Student Services (Block J)');
     }
 
-    return res.json({
-      reply,
-      sources,
-    });
-  } catch (error: any) {
+    return res.json({ reply, sources });
+  } catch (error) {
     console.error('Error handling /api/chat:', error);
     return res.status(500).json({
       error: 'Failed to generate campus AI response.',
-      details: error?.message || 'Internal error',
       reply: 'We encountered an error connecting to the campus assistant. Please submit a direct ticket or visit the Registrar in person in Block A, Ground Floor.',
       sources: ['Manav Rachna University Helpdesk'],
     });
   }
 });
 
-// AI Ticket Categorizer & Summarizer Endpoint
+// AI Ticket Categorizer & Summarizer Endpoint (authenticated, rate-limited, input-capped)
 app.post('/api/triage-ticket', async (req: Request, res: Response) => {
-  const { title = '', description = '' } = req.body || {};
+  const user = getAuthUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Please sign in to use AI ticket triage.' });
+  }
+  if (!checkAiRateLimit(`triage:${user.id}`)) {
+    return res.status(429).json({ error: 'Rate limit reached. Please wait a minute before trying again.' });
+  }
+
+  const title = String(req.body?.title || '').trim().slice(0, 160);
+  const description = String(req.body?.description || '').trim().slice(0, 1500);
   try {
     if (!title && !description) {
       return res.status(400).json({ error: 'Title or description required' });
@@ -206,7 +250,7 @@ Respond in strict JSON with:
 
     const parsed = JSON.parse(response.text || '{}');
     return res.json(parsed);
-  } catch (err: any) {
+  } catch (err) {
     console.error('Error triaging ticket:', err);
     return res.json({
       suggestedCategory: 'Academic',
@@ -229,36 +273,63 @@ interface StoredUser {
   passwordHash: string;
 }
 
-const USERS_FILE = path.join(__dirname, 'data', 'preview_users.json');
+// Store preview account hashes OUTSIDE the project web root so Vite can never serve them
+const USERS_DIR = path.join(os.homedir(), '.mru_portal_data');
+const USERS_FILE = path.join(USERS_DIR, 'preview_users.json');
+const LEGACY_USERS_FILE = path.join(__dirname, 'data', 'preview_users.json');
 const users = new Map<string, StoredUser>();
 const sessions = new Map<string, Omit<StoredUser, 'passwordHash'>>();
+let usersStoreCorrupt = false;
+
+function migrateLegacyUsersFile(): void {
+  try {
+    if (!fs.existsSync(LEGACY_USERS_FILE)) return;
+    fs.mkdirSync(USERS_DIR, { recursive: true, mode: 0o700 });
+    if (!fs.existsSync(USERS_FILE)) {
+      fs.copyFileSync(LEGACY_USERS_FILE, USERS_FILE);
+      fs.chmodSync(USERS_FILE, 0o600);
+    }
+    fs.unlinkSync(LEGACY_USERS_FILE);
+  } catch (err) {
+    console.error('Failed migrating legacy preview_users.json outside web root:', err);
+  }
+}
 
 function loadUsersFromDisk(): void {
+  migrateLegacyUsersFile();
+  if (!fs.existsSync(USERS_FILE)) return;
   try {
-    if (!fs.existsSync(USERS_FILE)) return;
     const raw = fs.readFileSync(USERS_FILE, 'utf-8');
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      for (const item of parsed) {
-        if (item && typeof item.username === 'string' && typeof item.passwordHash === 'string' && (item.role === 'student' || item.role === 'admin')) {
-          users.set(item.username.toLowerCase(), item as StoredUser);
-        }
+    if (!Array.isArray(parsed)) {
+      throw new Error('Account store JSON is not an array');
+    }
+    for (const item of parsed) {
+      if (item && typeof item.username === 'string' && typeof item.passwordHash === 'string' && (item.role === 'student' || item.role === 'admin')) {
+        users.set(item.username.toLowerCase(), item as StoredUser);
       }
     }
   } catch (err) {
-    console.warn('Could not read persisted preview accounts:', err);
+    usersStoreCorrupt = true;
+    console.error('Corrupt preview account store detected; refusing to overwrite automatically:', err);
+    try {
+      const backup = `${USERS_FILE}.corrupt.${Date.now()}`;
+      fs.copyFileSync(USERS_FILE, backup);
+      fs.chmodSync(backup, 0o600);
+    } catch (backupErr) {
+      console.error('Could not back up corrupt account store:', backupErr);
+    }
   }
 }
 
 function saveUsersToDisk(): void {
-  try {
-    fs.mkdirSync(path.dirname(USERS_FILE), { recursive: true });
-    const tmpFile = `${USERS_FILE}.tmp`;
-    fs.writeFileSync(tmpFile, JSON.stringify(Array.from(users.values()), null, 2), { encoding: 'utf-8', mode: 0o600 });
-    fs.renameSync(tmpFile, USERS_FILE);
-  } catch (err) {
-    console.warn('Could not persist preview accounts:', err);
+  if (usersStoreCorrupt) {
+    throw new Error('Account store is currently corrupted; refusing to overwrite existing data.');
   }
+  fs.mkdirSync(USERS_DIR, { recursive: true, mode: 0o700 });
+  const tmpFile = `${USERS_FILE}.${process.pid}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(Array.from(users.values()), null, 2), { encoding: 'utf-8', mode: 0o600 });
+  fs.renameSync(tmpFile, USERS_FILE);
 }
 
 function hashPassword(password: string): string {
@@ -320,43 +391,10 @@ function issueSession(u: StoredUser): { token: string; user: Omit<StoredUser, 'p
 }
 
 app.get('/api/auth/status', (req: Request, res: Response) => {
-  const envConfigured = Boolean(process.env.MRU_ADMIN_PASSWORD?.trim());
-  const needsAdminSetup = !hasAdminUser() && !envConfigured;
   return res.json({
-    needsAdminSetup,
+    adminMissing: !hasAdminUser(),
     user: getAuthUser(req),
   });
-});
-
-app.post('/api/auth/setup-admin', (req: Request, res: Response) => {
-  if (hasAdminUser() || process.env.MRU_ADMIN_PASSWORD?.trim()) {
-    return res.status(409).json({ error: 'Administrator account is already configured.' });
-  }
-  const username = String(req.body?.username || 'admin').trim().toLowerCase();
-  const fullName = String(req.body?.fullName || 'DSW Portal Administrator').trim().slice(0, 100);
-  const password = String(req.body?.password || '');
-  if (username.length < 3) {
-    return res.status(400).json({ error: 'Username must be at least 3 characters.' });
-  }
-  if (password.length < 8) {
-    return res.status(400).json({ error: 'Admin password must be at least 8 characters.' });
-  }
-  if (users.has(username)) {
-    return res.status(409).json({ error: 'Username is already taken.' });
-  }
-  const admin: StoredUser = {
-    id: `usr-${crypto.randomUUID()}`,
-    username,
-    fullName,
-    studentId: 'MRU-ADMIN-01',
-    email: 'dsw@mru.edu.in',
-    clan: 'Wild Cats',
-    role: 'admin',
-    passwordHash: hashPassword(password),
-  };
-  users.set(username, admin);
-  saveUsersToDisk();
-  return res.status(201).json(issueSession(admin));
 });
 
 app.post('/api/auth/register', (req: Request, res: Response) => {
@@ -388,7 +426,13 @@ app.post('/api/auth/register', (req: Request, res: Response) => {
     passwordHash: hashPassword(password),
   };
   users.set(username, user);
-  saveUsersToDisk();
+  try {
+    saveUsersToDisk();
+  } catch (err) {
+    users.delete(username);
+    console.error('Failed saving new user account:', err);
+    return res.status(500).json({ error: 'Could not save account right now. Please try again later.' });
+  }
   return res.status(201).json(issueSession(user));
 });
 
@@ -432,14 +476,14 @@ const MRU_OFFICIAL_FEEDS = [
 ];
 
 function inferMruBlock(text: string): string {
-  const m = text.match(/\bBlock\s*[-–]?\s*([A-S])\b/i);
+  const m = text.match(/\bBlock\s*[-–]?\s*([ABCEFGHIJKLMNQ])\b/i);
   if (m) return `Block ${m[1].toUpperCase()}`;
   const lower = text.toLowerCase();
   if (/auditorium|convocation|samvaad/.test(lower)) return 'Block M';
   if (/library|o\.?p\.?\s*bhalla/.test(lower)) return 'Block H';
   if (/moot|law/.test(lower)) return 'Block K';
-  if (/mriic|fablab|startup|incubation/.test(lower)) return 'Block P';
-  if (/shooting|sports|cricket|utkrisht/.test(lower)) return 'Block G';
+  if (/mriic|fablab|startup|incubation/.test(lower)) return 'Block I';
+  if (/shooting|sports|cricket|utkrisht|badminton/.test(lower)) return 'Block Q';
   if (/hack|icass|ai\b|cloud|cse|cst/.test(lower)) return 'Block I';
   if (/amphitheatre|lawn|hustle/.test(lower)) return 'Block C';
   if (/peace hall|vivekananda|conclave/.test(lower)) return 'Block E';
@@ -509,11 +553,11 @@ app.post('/api/events/sync', async (req: Request, res: Response) => {
                 venueDetails: venue ? venue.slice(0, 140) : `${block} · Manav Rachna University Campus`,
                 organizer: 'Manav Rachna University (Official Web Announcement)',
                 facultyCoordinator: { name: 'Department Coordinator', designation: 'Listed on official notice', contact: 'info@mru.edu.in' },
-                studentCoordinator: { name: 'DSW Helpdesk', clanOrBranch: 'Block J Student Activity Centre', contact: '(0129) 4259-251' },
+                studentCoordinator: { name: 'DSW Helpdesk', clanOrBranch: 'Block J Student Activity Centre', contact: '0129-4268668' },
                 description: String(item.description || 'Official campus event announcement fetched from manavrachna.edu.in.').replace(/<[^>]+>/g, ' ').trim().slice(0, 480),
                 highlights: ['Synced from official MRU web source', 'Verify final schedule on the official link'],
                 registrationStatus: 'Open',
-                approvalStatus: 'approved',
+                approvalStatus: 'pending',
                 capacity: 200,
                 registeredCount: 0,
                 clanPointsAwarded: 250,

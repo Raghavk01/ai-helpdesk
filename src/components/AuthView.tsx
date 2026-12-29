@@ -4,10 +4,9 @@ import { PortalUser } from '../types';
 
 interface AuthViewProps {
   variant: 'student' | 'admin';
-  needsAdminSetup: boolean;
+  adminMissing: boolean;
   notice?: string | null;
   onAuthSuccess: (user: PortalUser, token: string) => void;
-  onAdminClaimed: () => void;
   onSwitchVariant: (target: 'student' | 'admin') => void;
 }
 
@@ -15,66 +14,38 @@ const CLAN_OPTIONS = ['Air Falcons', 'Wild Cats', 'Forest Rhinos', 'Water Sharks
 
 export const AuthView: React.FC<AuthViewProps> = ({
   variant,
-  needsAdminSetup,
+  adminMissing,
   notice,
   onAuthSuccess,
-  onAdminClaimed,
   onSwitchVariant,
 }) => {
   const isAdminPage = variant === 'admin';
-  const [mode, setMode] = useState<'login' | 'register' | 'setup'>(() =>
-    isAdminPage && needsAdminSetup ? 'setup' : 'login'
-  );
-  const [username, setUsername] = useState(() => (isAdminPage && needsAdminSetup ? 'admin' : ''));
-  const [fullName, setFullName] = useState(() =>
-    isAdminPage && needsAdminSetup ? 'DSW Portal Administrator' : ''
-  );
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [username, setUsername] = useState('');
+  const [fullName, setFullName] = useState('');
   const [studentId, setStudentId] = useState('');
   const [email, setEmail] = useState('');
   const [clan, setClan] = useState('Wild Cats');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Reset form mode cleanly whenever switching between Student Login and Admin Login pages
   useEffect(() => {
     setError(null);
     setPassword('');
-    setConfirmPassword('');
-    if (isAdminPage) {
-      setMode(needsAdminSetup ? 'setup' : 'login');
-      setUsername(needsAdminSetup ? 'admin' : '');
-      setFullName(needsAdminSetup ? 'DSW Portal Administrator' : '');
-    } else {
-      setMode('login');
-      setUsername('');
-      setFullName('');
-    }
-  }, [isAdminPage, needsAdminSetup]);
+    setMode('login');
+    setUsername('');
+    setFullName('');
+  }, [isAdminPage]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-
-    if (mode === 'setup' && password !== confirmPassword) {
-      setError('Passwords do not match.');
-      return;
-    }
-
     setBusy(true);
     try {
-      const endpoint =
-        mode === 'setup'
-          ? '/api/auth/setup-admin'
-          : mode === 'register'
-          ? '/api/auth/register'
-          : '/api/auth/login';
-
+      const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
       const body =
-        mode === 'setup'
-          ? { username: username.trim() || 'admin', fullName: fullName.trim() || 'DSW Portal Administrator', password }
-          : mode === 'register'
+        mode === 'register'
           ? { username, fullName, studentId, email, clan, password }
           : { username, password, expectedRole: isAdminPage ? 'admin' : 'student' };
 
@@ -88,7 +59,6 @@ export const AuthView: React.FC<AuthViewProps> = ({
         setError(data?.error || 'Authentication failed.');
         return;
       }
-      if (mode === 'setup') onAdminClaimed();
       onAuthSuccess(data.user as PortalUser, data.token as string);
     } catch {
       setError('Unable to reach authentication server. Please try again.');
@@ -101,21 +71,16 @@ export const AuthView: React.FC<AuthViewProps> = ({
     return (
       <div className="max-w-lg mx-auto px-6 py-14 w-full">
         <div className="bg-white border-2 border-[#1a1a1a] shadow-sm overflow-hidden">
-          {/* Dedicated Dark Institutional Admin Header */}
           <div className="bg-[#111111] text-white px-8 py-6 border-b-4 border-[#c43a3a]">
             <div className="flex items-center gap-2 font-mono text-[0.65rem] uppercase tracking-[0.16em] text-[#f87171] font-bold mb-1.5">
               <ShieldCheck className="w-4 h-4" />
-              <span>
-                {mode === 'setup' ? 'One-Time First-Run Setup' : 'Restricted Administrator Access'}
-              </span>
+              <span>Restricted Administrator Access</span>
             </div>
             <h1 className="font-serif-cormorant text-3xl sm:text-4xl font-semibold leading-tight">
-              {mode === 'setup' ? 'Create DSW Admin Account' : 'DSW Admin Login'}
+              DSW Admin Login
             </h1>
             <p className="text-[0.8rem] text-white/70 mt-1.5">
-              {mode === 'setup'
-                ? 'No administrator account exists yet. Set your Admin username and password below—this setup form locks once claimed.'
-                : 'Sign in with your DSW Administrator credentials to unlock the Admin Portal, analytics, event approvals, and official MRU sync.'}
+              Sign in with your DSW Administrator credentials to unlock the Admin Portal, analytics, event approvals, and official MRU sync.
             </p>
           </div>
 
@@ -126,21 +91,9 @@ export const AuthView: React.FC<AuthViewProps> = ({
               </div>
             )}
 
-            {mode === 'login' && needsAdminSetup && (
+            {adminMissing && (
               <div className="mb-4 px-3.5 py-2.5 border border-[rgba(153,27,27,0.35)] bg-[#fdf2f2] text-[#991b1b] font-mono text-[0.72rem]">
-                <strong>No Admin account yet.</strong> Student accounts cannot access Admin.{' '}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('setup');
-                    setUsername('admin');
-                    setFullName('DSW Portal Administrator');
-                    setError(null);
-                  }}
-                  className="underline font-bold cursor-pointer"
-                >
-                  Create Admin Account →
-                </button>
+                <strong>No Admin account configured yet.</strong> Set <code>MRU_ADMIN_PASSWORD</code> in your server environment / Secrets and restart the server to provision the <code>admin</code> account securely.
               </div>
             )}
 
@@ -165,76 +118,30 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 />
               </div>
 
-              {mode === 'setup' && (
-                <div>
-                  <label className="block font-mono text-[0.65rem] uppercase tracking-[0.1em] text-[rgba(26,26,26,0.65)] font-bold mb-1">
-                    Administrator Display Name
-                  </label>
-                  <input
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="DSW Portal Administrator"
-                    required
-                    className="w-full px-3 py-2.5 border border-[rgba(26,26,26,0.28)] text-sm focus:outline-none focus:border-[#1a1a1a]"
-                  />
-                </div>
-              )}
-
               <div>
                 <label className="block font-mono text-[0.65rem] uppercase tracking-[0.1em] text-[rgba(26,26,26,0.65)] font-bold mb-1">
-                  Password {mode === 'setup' ? '(min 8 characters)' : ''}
+                  Password
                 </label>
                 <input
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  minLength={mode === 'setup' ? 8 : 1}
                   required
                   className="w-full px-3 py-2.5 border border-[rgba(26,26,26,0.28)] text-sm focus:outline-none focus:border-[#1a1a1a]"
                 />
               </div>
-
-              {mode === 'setup' && (
-                <div>
-                  <label className="block font-mono text-[0.65rem] uppercase tracking-[0.1em] text-[rgba(26,26,26,0.65)] font-bold mb-1">
-                    Confirm Admin Password
-                  </label>
-                  <input
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    minLength={8}
-                    required
-                    className="w-full px-3 py-2.5 border border-[rgba(26,26,26,0.28)] text-sm focus:outline-none focus:border-[#1a1a1a]"
-                  />
-                </div>
-              )}
 
               <button
                 type="submit"
                 disabled={busy}
                 className="w-full py-2.5 bg-[#c43a3a] hover:bg-[#991b1b] text-white font-mono text-[0.72rem] uppercase tracking-[0.1em] transition-colors cursor-pointer disabled:opacity-60"
               >
-                {busy
-                  ? 'Please wait...'
-                  : mode === 'setup'
-                  ? 'Create Admin Account & Open Portal'
-                  : 'Sign In to Admin Portal'}
+                {busy ? 'Please wait...' : 'Sign In to Admin Portal'}
               </button>
             </form>
 
             <div className="mt-5 pt-4 border-t border-[rgba(26,26,26,0.1)] flex flex-wrap justify-between items-center gap-2 text-[0.76rem] text-[rgba(26,26,26,0.62)]">
-              {mode === 'setup' ? (
-                <button
-                  type="button"
-                  onClick={() => { setMode('login'); setError(null); }}
-                  className="font-mono text-[0.66rem] uppercase tracking-[0.06em] hover:text-[#1a1a1a] cursor-pointer"
-                >
-                  ← Already configured? Admin Sign In
-                </button>
-              ) : (
-                <span>Looking for student tools?</span>
-              )}
+              <span>Looking for student tools?</span>
               <button
                 type="button"
                 onClick={() => onSwitchVariant('student')}
@@ -250,7 +157,6 @@ export const AuthView: React.FC<AuthViewProps> = ({
     );
   }
 
-  // Dedicated Student Login & Registration Page
   return (
     <div className="max-w-lg mx-auto px-6 py-14 w-full">
       <div className="bg-white border border-[#1a1a1a] p-8 sm:p-9">

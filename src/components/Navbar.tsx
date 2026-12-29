@@ -55,7 +55,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 : 'text-[rgba(26,26,26,0.55)] hover:text-[#1a1a1a]'
             }`}
           >
-            Campus Events (Blocks A-S)
+            Campus Events (Blocks A–Q)
           </button>
           <button
             onClick={() => setActiveTab('tickets')}

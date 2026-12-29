@@ -8,7 +8,6 @@ interface EmergencyModalProps {
 
 export const EmergencyModal: React.FC<EmergencyModalProps> = ({ isOpen, onClose }) => {
   const [copiedNumber, setCopiedNumber] = useState<string | null>(null);
-  const [alertDispatched, setAlertDispatched] = useState(false);
 
   if (!isOpen) return null;
 
@@ -18,11 +17,6 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({ isOpen, onClose 
     setTimeout(() => setCopiedNumber(null), 2000);
   };
 
-  const handleDispatchAlert = () => {
-    setAlertDispatched(true);
-    setTimeout(() => setAlertDispatched(false), 5000);
-  };
-
   return (
     <div className="fixed inset-0 z-50 bg-[#1a1a1a]/60 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="bg-[#fdfdfc] border border-[rgba(26,26,26,0.15)] max-w-lg w-full p-6 sm:p-8 shadow-2xl animate-in fade-in duration-200">
@@ -30,7 +24,7 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({ isOpen, onClose 
         <div className="flex items-start justify-between pb-4 border-b border-[rgba(26,26,26,0.08)]">
           <div>
             <span className="font-mono-space text-[#991b1b] font-bold block mb-1">
-              Priority Security Dispatch
+              Official Campus Helplines
             </span>
             <h3 className="font-serif-cormorant text-2xl sm:text-3xl font-semibold text-[#1a1a1a]">
               24/7 Campus Emergency Desk
@@ -38,42 +32,43 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({ isOpen, onClose 
           </div>
           <button
             onClick={onClose}
+            aria-label="Close emergency contacts"
             className="p-1 text-[#666] hover:text-[#1a1a1a] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Hotlines */}
+        {/* Verified MRU Hotlines (manavrachna.edu.in) */}
         <div className="py-6 space-y-4 text-xs">
-          {/* MRU Campus Security & Quick Response */}
+          {/* MRU General Campus Enquiry & Proctor Office */}
           <div className="p-4 border border-[#991b1b]/30 bg-[#fdf2f2] flex items-center justify-between gap-4">
             <div>
               <div className="font-serif-cormorant text-xl font-bold text-[#1a1a1a]">
-                MRU Security & Quick Response Team
+                MRU Campus Enquiry & Proctor Office
               </div>
               <div className="text-[#666] text-[11px] mt-0.5">
-                Main Gate 1 Control Room, Sector 43 patrol & night escort across Blocks A–S
+                General campus desk (0129-4268500 / 0129-4198000) & Proctor Office (0129-4268280)
               </div>
               <div className="font-mono-space text-[#991b1b] font-bold text-sm mt-1">
-                (0129) 4259-111 · Ext. 4111
+                0129-4268500 · Proctor: 0129-4268280
               </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
               <button
-                onClick={() => handleCopy('(0129) 4259-111')}
+                onClick={() => handleCopy('0129-4268500')}
                 className="p-2 border border-[#991b1b]/30 bg-white hover:bg-slate-50 cursor-pointer"
                 title="Copy phone"
               >
-                {copiedNumber === '(0129) 4259-111' ? (
+                {copiedNumber === '0129-4268500' ? (
                   <Check className="w-3.5 h-3.5 text-[#065f46]" />
                 ) : (
                   <Copy className="w-3.5 h-3.5 text-[#1a1a1a]" />
                 )}
               </button>
               <a
-                href="tel:01294259111"
+                href="tel:01294268500"
                 className="px-3 py-2 bg-[#991b1b] text-white font-mono-space hover:bg-[#7f1d1d] uppercase transition-colors"
               >
                 Call
@@ -81,33 +76,34 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({ isOpen, onClose 
             </div>
           </div>
 
-          {/* DSW Student Care & Psychological Wellness */}
+          {/* Department of Student Welfare (DSW) */}
           <div className="p-4 border border-[#a37d58]/40 bg-[#fffdf9] flex items-center justify-between gap-4">
             <div>
               <div className="font-serif-cormorant text-xl font-bold text-[#1a1a1a]">
-                Dean Student Welfare (DSW) Helpline
+                Department of Student Welfare (DSW)
               </div>
               <div className="text-[#666] text-[11px] mt-0.5">
-                Block J, Room 102 · Confidential mental health & student crisis support
+                Block J, First Floor · deanstudents@mru.edu.in
               </div>
               <div className="font-mono-space text-[#a37d58] font-bold text-sm mt-1">
-                (0129) 4259-251 · Ext. 2510
+                0129-4268668
               </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
               <button
-                onClick={() => handleCopy('(0129) 4259-251')}
+                onClick={() => handleCopy('0129-4268668')}
                 className="p-2 border border-[#a37d58]/40 bg-white hover:bg-slate-50 cursor-pointer"
+                title="Copy phone"
               >
-                {copiedNumber === '(0129) 4259-251' ? (
+                {copiedNumber === '0129-4268668' ? (
                   <Check className="w-3.5 h-3.5 text-[#065f46]" />
                 ) : (
                   <Copy className="w-3.5 h-3.5 text-[#1a1a1a]" />
                 )}
               </button>
               <a
-                href="tel:01294259251"
+                href="tel:01294268668"
                 className="px-3 py-2 bg-[#1a1a1a] text-white font-mono-space hover:bg-black uppercase transition-colors"
               >
                 Call
@@ -115,17 +111,17 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({ isOpen, onClose 
             </div>
           </div>
 
-          {/* Anti-Ragging & Student Ombudsman */}
+          {/* National Anti-Ragging Helpline */}
           <div className="p-4 border border-[rgba(26,26,26,0.12)] bg-white flex items-center justify-between gap-4">
             <div>
               <div className="font-serif-cormorant text-xl font-bold text-[#1a1a1a]">
-                Anti-Ragging Cell & Student Ombudsman
+                National Anti-Ragging Helpline (24/7)
               </div>
               <div className="text-[#666] text-[11px] mt-0.5">
-                Zero-tolerance UGC & MRU Proctorial Board helpline (24/7 Toll-Free)
+                Toll-free national helpline · helpline@antiragging.in · help@mru.edu.in
               </div>
               <div className="font-mono-space text-[#1a1a1a] font-bold text-sm mt-1">
-                1800-180-5522 · antiragging@mru.edu.in
+                1800-180-5522
               </div>
             </div>
 
@@ -133,6 +129,7 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({ isOpen, onClose 
               <button
                 onClick={() => handleCopy('1800-180-5522')}
                 className="p-2 border border-[rgba(26,26,26,0.12)] bg-white hover:bg-slate-50 cursor-pointer"
+                title="Copy phone"
               >
                 {copiedNumber === '1800-180-5522' ? (
                   <Check className="w-3.5 h-3.5 text-[#065f46]" />
@@ -150,20 +147,8 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({ isOpen, onClose 
           </div>
         </div>
 
-        {/* SOS Location Dispatch Action */}
-        <div className="pt-4 border-t border-[rgba(26,26,26,0.08)]">
-          {alertDispatched ? (
-            <div className="p-3 bg-[#fdf2f2] border border-[#991b1b]/40 font-mono-space text-xs text-[#991b1b] text-center">
-              ✓ Alert Logged: Coordinates relayed to Campus Police Dispatch.
-            </div>
-          ) : (
-            <button
-              onClick={handleDispatchAlert}
-              className="w-full py-3 bg-[#991b1b] hover:bg-[#7f1d1d] text-white font-mono-space uppercase tracking-wider text-xs transition-colors cursor-pointer"
-            >
-              Dispatch Silent Location Alert to Patrol
-            </button>
-          )}
+        <div className="pt-4 border-t border-[rgba(26,26,26,0.08)] text-[11px] font-mono-space text-[rgba(26,26,26,0.62)] text-center">
+          Please use the Call buttons above to contact MRU directly — this web portal does not dispatch campus patrol.
         </div>
       </div>
     </div>

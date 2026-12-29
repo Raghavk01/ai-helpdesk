@@ -5,7 +5,7 @@
   <div class="page-hero">
     <span class="mono-label">Student Grievance Redressal Desk</span>
     <h1>Grievances &amp; Tickets</h1>
-    <p>Submit official academic, finance, hostel, IT, library, or wellness requests routed directly to Manav Rachna department offices across Blocks A through S.</p>
+    <p>Submit official academic, finance, hostel, IT, library, or wellness requests routed directly to Manav Rachna department offices across Blocks A through Q.</p>
   </div>
 
   <div class="container" style="padding-top: 40px; padding-bottom: 64px;">
@@ -111,8 +111,8 @@
             <form method="post" action="{{ url_for('reply_ticket', ticket_id=selected_ticket.id) }}" style="border-top: 1px solid var(--ink-faint); padding-top: 16px;">
               <div class="{% if is_admin %}grid-2{% endif %}" style="gap: 12px;">
                 <div class="form-group">
-                  <label for="rep-author">Your Name</label>
-                  <input id="rep-author" name="author" class="input" value="{{ current_user.full_name if current_user else selected_ticket.studentName }}" />
+                  <label>Posting As</label>
+                  <div class="input" style="background: var(--bg); color: var(--ink-muted);">{{ current_user.full_name }}</div>
                 </div>
                 {% if is_admin %}
                   <div class="form-group">
@@ -182,19 +182,10 @@
               </select>
             </div>
           </div>
-          <div class="grid-3" style="gap: 12px;">
-            <div class="form-group">
-              <label for="tkt-name">Student Name</label>
-              <input id="tkt-name" name="studentName" class="input" value="Alex Rivera" />
-            </div>
-            <div class="form-group">
-              <label for="tkt-id">Roll Number</label>
-              <input id="tkt-id" name="studentId" class="input" value="2024MRUCS0881" />
-            </div>
-            <div class="form-group">
-              <label for="tkt-email">MRU Email</label>
-              <input id="tkt-email" name="studentEmail" type="email" class="input" value="alex.cs@mru.edu.in" />
-            </div>
+          <div class="flash" style="margin-bottom: 14px; display: block; background: var(--bg); border-color: var(--ink-faint);">
+            Submitting as <strong>{{ current_user.full_name }}</strong>
+            {% if current_user.student_id %} ({{ current_user.student_id }}){% endif %}
+            {% if current_user.email %} · {{ current_user.email }}{% endif %}
           </div>
           <label style="display: flex; align-items: center; gap: 8px; font-size: 0.78rem; margin-bottom: 16px;">
             <input type="checkbox" name="use_ai" value="1" />
