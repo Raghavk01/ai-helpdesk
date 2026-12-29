@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CAMPUS_DEPARTMENTS } from '../data/mockData';
 import { DepartmentContact } from '../types';
-import { Building, Phone, Mail, Clock, Calendar, Check, X } from 'lucide-react';
+import { X } from 'lucide-react';
 
 export const Directory: React.FC = () => {
   const [search, setSearch] = useState('');

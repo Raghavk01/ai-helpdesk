@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Verify E-Pass {{ ticket_pass.passCode }} | Manav Rachna University{% endblock %}
+
+{% block content %}
+  <div class="container" style="padding: 48px 24px 72px;">
+    <div class="pass-card">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border-bottom: 1px solid var(--ink-faint); padding-bottom: 16px; margin-bottom: 20px;">
+        <div>
+          <span class="mono-label">Event Check-In Verification Desk</span>
+          <h1 class="font-serif" style="font-size: 2.1rem; font-weight: 600; margin-top: 6px; line-height: 1.1;">
+            {{ ticket_pass.eventTitle }}
+          </h1>
+        </div>
+        {% if ticket_pass.checkedIn %}
+          <span class="badge badge-ok">Verified &amp; Checked In</span>
+        {% else %}
+          <span class="badge badge-warn">Awaiting Check-In</span>
+        {% endif %}
+      </div>
+
+      <div class="grid-2" style="gap: 16px; margin-bottom: 20px; font-size: 0.86rem;">
+        <div>
+          <span class="mono-muted" style="display: block;">Pass Code</span>
+          <strong class="font-mono">{{ ticket_pass.passCode }}</strong>
+        </div>
+        <div>
+          <span class="mono-muted" style="display: block;">Student</span>
+          <strong>{{ ticket_pass.studentName }} ({{ ticket_pass.studentId }})</strong>
+        </div>
+        <div>
+          <span class="mono-muted" style="display: block;">Clan Credit</span>
+          <strong>{{ ticket_pass.clan }} (+{{ ticket_pass.clanPoints }} PTS)</strong>
+        </div>
+        <div>
+          <span class="mono-muted" style="display: block;">Block &amp; Date</span>
+          <strong>{{ ticket_pass.block }} · {{ ticket_pass.date }}</strong>
+        </div>
+      </div>
+
+      {% if ticket_pass.checkedIn %}
+        <div class="flash flash-success" style="display: block; text-align: center; margin-bottom: 18px;">
+          Attendance recorded at <strong>{{ ticket_pass.checkedInAt }}</strong>. +{{ ticket_pass.clanPoints }} PTS awarded to <strong>{{ ticket_pass.clan }}</strong> (duplicate scans blocked).
+        </div>
+      {% elif is_admin %}
+        <form method="post" action="{{ url_for('checkin_pass', pass_code=ticket_pass.passCode) }}">
+          <input type="hidden" name="next" value="{{ url_for('verify_pass', pass_code=ticket_pass.passCode) }}" />
+          <button type="submit" class="btn btn-primary" style="width: 100%; margin-bottom: 14px;">
+            Verify Attendance &amp; Award +{{ ticket_pass.clanPoints }} PTS to {{ ticket_pass.clan }}
+          </button>
+        </form>
+      {% else %}
+        <div class="card card-cream" style="margin-bottom: 18px; text-align: center;">
+          <p>Show this page to a DSW Volunteer or Coordinator at {{ ticket_pass.block }} entrance to verify attendance and unlock Clan points.</p>
+          <div style="margin-top: 8px;">
+            <a href="{{ url_for('login_page', next=url_for('verify_pass', pass_code=ticket_pass.passCode)) }}" class="btn btn-dark btn-sm">Admin Sign In to Check In →</a>
+          </div>
+        </div>
+      {% endif %}
+
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+        <a href="{{ url_for('view_pass', pass_code=ticket_pass.passCode) }}" class="btn btn-sm">← View E-Pass</a>
+        <a href="{{ url_for('home') }}#clan-section" class="btn btn-sm">Live Clan Standings →</a>
+      </div>
+    </div>
+  </div>
+{% endblock %}

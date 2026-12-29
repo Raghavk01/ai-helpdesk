@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { 
   Ticket, TicketCategory, TicketPriority, TicketStatus, TicketUpdate 
 } from '../types';
-import { X, Send, Sparkles } from 'lucide-react';
+import { X } from 'lucide-react';
 
 interface TicketCenterProps {
   tickets: Ticket[];

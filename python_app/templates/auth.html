@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}
+  {% if mode == 'register' %}Student Registration{% else %}Student Login{% endif %} | Manav Rachna University
+{% endblock %}
+
+{% block content %}
+  <div class="container" style="padding: 56px 24px 80px;">
+    <div class="auth-card">
+      {% if mode == 'register' %}
+        <span class="mono-label">Manav Rachna Student Accounts</span>
+        <h1 class="font-serif" style="font-size: 2.3rem; font-weight: 600; margin: 6px 0 8px;">Create Student Account</h1>
+        <p style="font-size: 0.84rem; color: var(--ink-muted); margin-bottom: 22px;">
+          Register as a student to pre-fill event E-Passes, track grievances, and represent your Student Clan across Blocks A to S.
+        </p>
+
+        <form method="post" action="{{ url_for('register_page') }}">
+          <div class="grid-2" style="gap: 12px;">
+            <div class="form-group">
+              <label for="reg-user">Username *</label>
+              <input id="reg-user" name="username" class="input" placeholder="e.g., aarav.mru" minlength="3" required />
+            </div>
+            <div class="form-group">
+              <label for="reg-name">Full Name *</label>
+              <input id="reg-name" name="full_name" class="input" placeholder="e.g., Aarav Sharma" required />
+            </div>
+          </div>
+          <div class="grid-2" style="gap: 12px;">
+            <div class="form-group">
+              <label for="reg-id">Roll Number</label>
+              <input id="reg-id" name="student_id" class="input" placeholder="2024MRUCS0881" />
+            </div>
+            <div class="form-group">
+              <label for="reg-clan">Student Clan</label>
+              <select id="reg-clan" name="clan" class="select">
+                {% for clan in clans %}
+                  <option value="{{ clan.name }}">{{ clan.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="reg-email">MRU Email</label>
+            <input id="reg-email" name="email" type="email" class="input" placeholder="student@mru.edu.in" />
+          </div>
+          <div class="form-group">
+            <label for="reg-pass">Password (min 6 characters) *</label>
+            <input id="reg-pass" name="password" type="password" class="input" minlength="6" required />
+          </div>
+          <button type="submit" class="btn btn-dark" style="width: 100%;">Create Student Account</button>
+        </form>
+        <div style="margin-top: 18px; text-align: center; font-size: 0.78rem; color: var(--ink-muted);">
+          Already registered? <a href="{{ url_for('login_page') }}" style="color: var(--accent); font-weight: 700;">Student Sign In →</a>
+        </div>
+
+      {% else %}
+        <span class="mono-label">MRU Student Portal</span>
+        <h1 class="font-serif" style="font-size: 2.3rem; font-weight: 600; margin: 6px 0 8px;">Student Sign In</h1>
+        <p style="font-size: 0.84rem; color: var(--ink-muted); margin-bottom: 22px;">
+          Sign in with your student account to download event E-Passes, track grievances, and follow your Clan standings.
+        </p>
+
+        <form method="post" action="{{ url_for('login_page') }}">
+          <input type="hidden" name="next" value="{{ next_url }}" />
+          <div class="form-group">
+            <label for="login-user">Student Username</label>
+            <input id="login-user" name="username" class="input" placeholder="e.g., aarav.mru" required />
+          </div>
+          <div class="form-group">
+            <label for="login-pass">Password</label>
+            <input id="login-pass" name="password" type="password" class="input" required />
+          </div>
+          <button type="submit" class="btn btn-dark" style="width: 100%;">Sign In as Student</button>
+        </form>
+
+        <div style="margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--ink-faint); display: flex; justify-content: space-between; align-items: center; font-size: 0.78rem; color: var(--ink-muted);">
+          <span>New student?</span>
+          <a href="{{ url_for('register_page') }}" class="btn btn-sm">Register Student →</a>
+        </div>
+
+        <div style="margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--ink-faint); text-align: center;">
+          <a href="{{ url_for('admin_login_page') }}" class="mono-muted" style="text-decoration: none;">
+            University Staff or DSW Administrator? Go to Admin Login →
+          </a>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

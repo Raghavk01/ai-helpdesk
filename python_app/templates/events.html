@@ -46,9 +46,14 @@
       </div>
     </div>
 
-    <div style="display: flex; justify-content: space-between; margin-bottom: 20px;" class="mono-muted">
+    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 20px;" class="mono-muted">
       <span>Showing {{ events|length }} of {{ total_events }} campus events</span>
-      <span>Active Filter: {{ selected_block }} · {{ selected_cat }}</span>
+      <span>
+        Active Filter: {{ selected_block }} · {{ selected_cat }}
+        {% if last_sync %}
+          · Official Feed Checked {{ last_sync.ran_at }}
+        {% endif %}
+      </span>
     </div>
 
     {% if events %}
@@ -56,9 +61,12 @@
         {% for evt in events %}
           <article class="event-card">
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
-              <div style="display: flex; gap: 8px; align-items: center;">
+              <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                 <span class="badge badge-dark">{{ evt.block }}</span>
                 <span class="badge">{{ evt.category }}</span>
+                {% if evt.sourceType == 'web_feed' %}
+                  <span class="badge badge-accent">Official Web Feed</span>
+                {% endif %}
               </div>
               <span class="badge {% if evt.registrationStatus == 'Closing Soon' %}badge-warn{% else %}badge-ok{% endif %}">
                 {{ evt.registrationStatus }}
@@ -118,9 +126,14 @@
 
             <div style="margin-top: auto; padding-top: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;">
               <span class="font-mono" style="font-size: 0.68rem; color: var(--ink-muted);">{{ evt.entryFee }}</span>
-              <a href="{{ url_for('events_page', block=selected_block, category=selected_cat, q=search_query, rsvp=evt.id) }}" class="btn btn-primary btn-sm">
-                RSVP &amp; Get E-Pass →
-              </a>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                {% if evt.sourceType == 'web_feed' and evt.sourceUrl %}
+                  <a href="{{ evt.sourceUrl }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Official Notice ↗</a>
+                {% endif %}
+                <a href="{{ url_for('events_page', block=selected_block, category=selected_cat, q=search_query, rsvp=evt.id) }}" class="btn btn-primary btn-sm">
+                  RSVP &amp; Get E-Pass →
+                </a>
+              </div>
             </div>
           </article>
         {% endfor %}
@@ -154,18 +167,18 @@
         <form method="post" action="{{ url_for('rsvp_event_submit', event_id=rsvp_event.id) }}">
           <div class="form-group">
             <label for="rsvp-name">Student Full Name</label>
-            <input id="rsvp-name" name="studentName" class="input" value="Alex Rivera" required />
+            <input id="rsvp-name" name="studentName" class="input" value="{{ current_user.full_name if current_user else 'Alex Rivera' }}" required />
           </div>
           <div class="grid-2" style="gap: 14px;">
             <div class="form-group">
               <label for="rsvp-id">MRU Roll Number / ID</label>
-              <input id="rsvp-id" name="studentId" class="input" value="2024MRUCS0881" required />
+              <input id="rsvp-id" name="studentId" class="input" value="{{ current_user.student_id if current_user and current_user.student_id else '2024MRUCS0881' }}" required />
             </div>
             <div class="form-group">
               <label for="rsvp-clan">Student Clan</label>
               <select id="rsvp-clan" name="clan" class="select">
                 {% for clan in clans %}
-                  <option value="{{ clan.name }}">{{ clan.name }}</option>
+                  <option value="{{ clan.name }}" {% if current_user and current_user.clan == clan.name %}selected{% endif %}>{{ clan.name }}</option>
                 {% endfor %}
               </select>
             </div>

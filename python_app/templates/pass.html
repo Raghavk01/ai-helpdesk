@@ -37,16 +37,28 @@
         </div>
       </div>
 
-      <div style="padding: 16px; border: 1px dashed var(--ink); background: var(--bg); text-align: center;">
-        <div class="mono-muted">Pass Verification Code</div>
-        <div class="barcode-lines" aria-hidden="true"></div>
-        <div class="font-mono" style="font-size: 1rem; font-weight: 700; letter-spacing: 0.14em;">{{ ticket_pass.passCode }}</div>
-        <div class="mono-muted" style="margin-top: 6px;">Issued {{ ticket_pass.issuedAt }} · Present with MRU RFID ID Card</div>
+      <div style="padding: 18px; border: 1px dashed var(--ink); background: var(--bg); text-align: center;">
+        <div class="mono-muted" style="margin-bottom: 10px;">
+          {% if is_real_qr %}Scannable QR Verification Code{% else %}Digital Pass Verification Matrix{% endif %}
+        </div>
+        <div class="qr-box">{{ qr_svg|safe }}</div>
+        <div class="font-mono" style="font-size: 1rem; font-weight: 700; letter-spacing: 0.14em; margin-top: 10px;">{{ ticket_pass.passCode }}</div>
+        <div style="margin-top: 8px;">
+          {% if ticket_pass.checkedIn %}
+            <span class="badge badge-ok">Checked In · {{ ticket_pass.checkedInAt }}</span>
+          {% else %}
+            <span class="badge badge-warn">Not Yet Checked In</span>
+          {% endif %}
+        </div>
+        <div class="mono-muted" style="margin-top: 8px;">Issued {{ ticket_pass.issuedAt }} · Present with MRU RFID ID Card</div>
       </div>
 
       <div class="no-print" style="margin-top: 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
         <a href="{{ url_for('events_page') }}" class="btn btn-sm">← Back to Events</a>
-        <span class="mono-muted">Press Ctrl+P / Cmd+P to print or save as PDF</span>
+        <a href="{{ url_for('verify_pass', pass_code=ticket_pass.passCode) }}" class="btn btn-primary btn-sm">Open Check-In Desk →</a>
+      </div>
+      <div class="no-print mono-muted" style="margin-top: 12px; text-align: center;">
+        Press Ctrl+P / Cmd+P to print or save as PDF
       </div>
     </div>
   </div>

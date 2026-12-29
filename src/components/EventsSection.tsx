@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
-import { CampusEvent, CampusBlockLetter, EventCategory } from '../types';
+import { CampusEvent, CampusBlockLetter, EventCategory, EventRsvp, PortalUser, SyncStatus } from '../types';
 import { ALL_BLOCKS } from '../data/mockData';
-import { 
-  Calendar, Clock, MapPin, Users, User, Trophy, Search, Plus, 
-  Ticket as TicketIcon, Check, X, Printer, Shield, ArrowUpRight, Sparkles 
+import {
+  Calendar, Clock, MapPin, Search, Plus,
+  Ticket as TicketIcon, X, Printer, ArrowUpRight
 } from 'lucide-react';
 
 interface EventsSectionProps {
   events: CampusEvent[];
   onAddEvent: (event: CampusEvent) => void;
+  currentUser?: PortalUser | null;
+  lastSync?: SyncStatus | null;
+  onRsvpCreated?: (rsvp: EventRsvp) => void;
 }
 
 const CATEGORIES: ('All' | EventCategory)[] = [
@@ -21,7 +24,14 @@ const CATEGORIES: ('All' | EventCategory)[] = [
   'Workshop & Masterclass',
 ];
 
-export const EventsSection: React.FC<EventsSectionProps> = ({ events, onAddEvent }) => {
+export const EventsSection: React.FC<EventsSectionProps> = ({
+  events,
+  onAddEvent,
+  currentUser,
+  lastSync,
+  onRsvpCreated,
+}) => {
+  const [proposalNotice, setProposalNotice] = useState<string | null>(null);
   const [selectedBlock, setSelectedBlock] = useState<string>('All');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -51,8 +61,11 @@ export const EventsSection: React.FC<EventsSectionProps> = ({ events, onAddEvent
   const [newStudentContact, setNewStudentContact] = useState('+91 98101 22340');
   const [newDesc, setNewDesc] = useState('');
 
-  // Filtering
+  // Filtering (only approved/legacy events show publicly)
   const filteredEvents = events.filter((evt) => {
+    if (evt.approvalStatus === 'pending' || evt.approvalStatus === 'rejected') {
+      return false;
+    }
     const matchesBlock = selectedBlock === 'All' || evt.block === selectedBlock;
     const matchesCat = selectedCategory === 'All' || evt.category === selectedCategory;
     const q = searchQuery.toLowerCase().trim();
@@ -73,6 +86,21 @@ export const EventsSection: React.FC<EventsSectionProps> = ({ events, onAddEvent
     e.preventDefault();
     const pass = `MRU-PASS-${Math.floor(100000 + Math.random() * 900000)}`;
     setGeneratedPassCode(pass);
+    if (activeRsvpEvent && onRsvpCreated) {
+      onRsvpCreated({
+        passCode: pass,
+        eventId: activeRsvpEvent.id,
+        eventTitle: activeRsvpEvent.title,
+        block: activeRsvpEvent.block,
+        date: activeRsvpEvent.date,
+        studentName: rsvpStudentName.trim(),
+        studentId: rsvpStudentId.trim(),
+        clan: rsvpClan,
+        clanPoints: activeRsvpEvent.clanPointsAwarded || 200,
+        issuedAt: new Date().toISOString(),
+        checkedIn: false,
+      });
+    }
   };
 
   const handleProposeSubmit = (e: React.FormEvent) => {
@@ -106,9 +134,16 @@ export const EventsSection: React.FC<EventsSectionProps> = ({ events, onAddEvent
       registeredCount: 1,
       clanPointsAwarded: 250,
       entryFee: 'Free (Student ID Required)',
+      approvalStatus: currentUser?.role === 'admin' ? 'approved' : 'pending',
+      sourceType: 'manual',
     };
 
     onAddEvent(created);
+    setProposalNotice(
+      created.approvalStatus === 'approved'
+        ? `Published "${created.title}" to the live campus calendar.`
+        : `Submitted "${created.title}" for DSW Admin approval.`
+    );
     setIsProposeModalOpen(false);
     // Reset form
     setNewTitle('');
@@ -220,13 +255,33 @@ export const EventsSection: React.FC<EventsSectionProps> = ({ events, onAddEvent
 
         {/* Live Events Grid */}
         <div>
-          <div className="flex items-center justify-between mb-6">
+          {proposalNotice && (
+            <div className="mb-6 px-4 py-3 border border-[rgba(26,26,26,0.18)] bg-white flex items-center justify-between text-xs font-mono-space">
+              <span>{proposalNotice}</span>
+              <button
+                onClick={() => setProposalNotice(null)}
+                className="text-[rgba(26,26,26,0.5)] hover:text-[#1a1a1a] cursor-pointer"
+                aria-label="Dismiss notice"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
             <span className="font-mono-space text-[0.7rem] uppercase text-[rgba(26,26,26,0.5)]">
               {filteredEvents.length} Active Events Scheduled
             </span>
-            <span className="font-mono-space text-[0.7rem] text-[#c43a3a]">
-              Official MRU Academic Calendar · 2026-2027
-            </span>
+            <div className="flex items-center gap-3 font-mono-space text-[0.7rem]">
+              {lastSync && (
+                <span className="text-[rgba(26,26,26,0.55)]">
+                  Official Feed Checked {new Date(lastSync.ranAt).toLocaleString()}
+                </span>
+              )}
+              <span className="text-[#c43a3a]">
+                Official MRU Academic Calendar · 2026-2027
+              </span>
+            </div>
           </div>
 
           {filteredEvents.length === 0 ? (
@@ -255,7 +310,7 @@ export const EventsSection: React.FC<EventsSectionProps> = ({ events, onAddEvent
 
                   {/* Top Meta info */}
                   <div className="space-y-4">
-                    <div className="flex items-center gap-2 text-xs font-mono-space text-[rgba(26,26,26,0.5)]">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono-space text-[rgba(26,26,26,0.5)]">
                       <span className="text-[#c43a3a] font-bold">{evt.category}</span>
                       <span>·</span>
                       <span>{evt.id}</span>
@@ -263,6 +318,11 @@ export const EventsSection: React.FC<EventsSectionProps> = ({ events, onAddEvent
                       <span className="border border-[rgba(26,26,26,0.15)] px-2 py-0.5 text-[#1a1a1a] font-bold">
                         {evt.registrationStatus}
                       </span>
+                      {evt.sourceType === 'web_feed' && (
+                        <span className="border border-[#15803d] bg-[#f0fdf4] text-[#15803d] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">
+                          Official Web Feed
+                        </span>
+                      )}
                     </div>
 
                     {/* Title */}
@@ -353,15 +413,31 @@ export const EventsSection: React.FC<EventsSectionProps> = ({ events, onAddEvent
                   </div>
 
                   {/* Bottom Action strip */}
-                  <div className="pt-4 border-t border-[rgba(26,26,26,0.08)] flex items-center justify-between gap-3">
-                    <div className="text-xs text-[rgba(26,26,26,0.5)] font-mono-space">
+                  <div className="pt-4 border-t border-[rgba(26,26,26,0.08)] flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 text-xs text-[rgba(26,26,26,0.5)] font-mono-space">
                       <span>Capacity: {evt.registeredCount}/{evt.capacity}</span>
+                      {evt.sourceType === 'web_feed' && evt.sourceUrl && evt.sourceUrl.startsWith('https://') && (
+                        <a
+                          href={evt.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[#c43a3a] hover:underline flex items-center gap-0.5 font-semibold"
+                        >
+                          <span>Official Notice</span>
+                          <ArrowUpRight className="w-3 h-3" />
+                        </a>
+                      )}
                     </div>
 
                     <button
                       onClick={() => {
                         setActiveRsvpEvent(evt);
                         setGeneratedPassCode(null);
+                        if (currentUser) {
+                          setRsvpStudentName(currentUser.fullName);
+                          if (currentUser.studentId) setRsvpStudentId(currentUser.studentId);
+                          if (currentUser.clan) setRsvpClan(currentUser.clan);
+                        }
                       }}
                       className="px-4 py-2 bg-[#1a1a1a] text-white hover:bg-black font-mono-space text-[0.7rem] uppercase tracking-wider transition-colors cursor-pointer flex items-center gap-1.5"
                     >

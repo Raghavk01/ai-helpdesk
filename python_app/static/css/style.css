@@ -982,18 +982,48 @@ details.faq-item summary::-webkit-details-marker {
   padding: 36px;
 }
 
-.barcode-lines {
-  height: 46px;
-  background: repeating-linear-gradient(
-    90deg,
-    #1a1a1a 0 2px,
-    transparent 2px 5px,
-    #1a1a1a 5px 8px,
-    transparent 8px 10px,
-    #1a1a1a 10px 11px,
-    transparent 11px 15px
-  );
-  margin: 12px 0;
+.qr-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  background: #ffffff;
+  border: 1px solid var(--ink-faint);
+}
+
+.qr-box svg {
+  display: block;
+  width: 164px;
+  height: 164px;
+}
+
+.auth-card {
+  max-width: 540px;
+  margin: 0 auto;
+  border: 1px solid var(--ink);
+  background: var(--surface);
+  padding: 36px;
+}
+
+.chart-wrap {
+  margin-top: 8px;
+  width: 100%;
+  overflow-x: auto;
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.nav-logout-form {
+  display: inline;
+}
+
+.nav-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
 }
 
 /* Footer */

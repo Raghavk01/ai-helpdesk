@@ -1,17 +1,18 @@
 import React, { useState } from 'react';
-import { CAMPUS_PHOTOS, CAMPUS_CLANS, INITIAL_EVENTS, ALL_BLOCKS } from '../data/mockData';
-import { CampusPhoto, PhotoCategory, CampusBlockLetter } from '../types';
-import { 
-  Compass, Calendar, MessageSquareText, ShieldAlert, Award, 
-  BookOpen, Bus, Clock, MapPin, CheckCircle2, AlertTriangle, 
-  ExternalLink, ChevronRight, X, ZoomIn, ArrowRight, Sparkles,
-  Users, Building2, Flame
+import { CAMPUS_PHOTOS, CAMPUS_CLANS, INITIAL_EVENTS } from '../data/mockData';
+import { CampusPhoto, PhotoCategory } from '../types';
+import {
+  Compass, Calendar, MessageSquareText,
+  BookOpen, Bus, MapPin, CheckCircle2, AlertTriangle,
+  ChevronRight, X, ZoomIn, ArrowRight, Sparkles,
+  Building2
 } from 'lucide-react';
 
 interface HomePageProps {
   onNavigateTab: (tab: 'events' | 'ai-desk' | 'tickets' | 'kb' | 'gpa' | 'map' | 'directory') => void;
   onSelectBlockInMap?: (block: string) => void;
   openEmergencyModal: () => void;
+  clans?: typeof CAMPUS_CLANS;
 }
 
 const PHOTO_CATEGORIES: PhotoCategory[] = [
@@ -27,6 +28,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onNavigateTab,
   onSelectBlockInMap,
   openEmergencyModal,
+  clans,
 }) => {
   // Attendance Forecaster State
   const [totalClasses, setTotalClasses] = useState<number>(45);
@@ -168,12 +170,12 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div className="aspect-[4/3] overflow-hidden bg-black">
                 <img
                   src="/assets/aistudio/WhatsApp_Image_2026-10-28_at_12.56.36_PM__1__b41f8ef1.jpeg"
-                  alt="Dr. O.P. Bhalla Central Library Eco Reading Lounge"
+                  alt="Swami Vivekananda / K-Block Eco Reading Lounge & Library"
                   className="w-full h-full object-cover"
                 />
               </div>
               <div className="pt-1.5 text-[10px] font-mono-space text-[#1a1a1a] font-semibold truncate">
-                Block H · Central Library
+                Block K · Eco Reading Lounge
               </div>
             </div>
           </div>
@@ -536,7 +538,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 Campus Visual Archive & Block Tour
               </h2>
               <p className="text-xs sm:text-sm text-[rgba(26,26,26,0.6)] max-w-xl">
-                Explore real photographs of our campus architecture, the iconic Block K steps, central amphitheatres, eco-bamboo library, and Aravalli sports fields.
+                Browse {CAMPUS_PHOTOS.length} unique, real photographs across Block A’s entrance, Block K steps &amp; eco reading lounge, Block G’s Mandala auditorium, Block I’s auditorium &amp; labs, and Block Q’s indoor sports arena.
               </p>
             </div>
 
@@ -641,7 +643,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {CAMPUS_CLANS.map((clan) => (
+            {(clans || CAMPUS_CLANS).map((clan) => (
               <div
                 key={clan.id}
                 className="border p-6 flex flex-col justify-between space-y-6 transition-all hover:shadow-md"
@@ -808,7 +810,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   Manav Rachna University Authentic Architectural Archive
                 </div>
                 <div className="flex items-center gap-3">
-                  {selectedPhoto.block && (
+                  {selectedPhoto.block && /^Block [A-S]$/.test(selectedPhoto.block) && (
                     <button
                       onClick={() => {
                         const blk = selectedPhoto.block;

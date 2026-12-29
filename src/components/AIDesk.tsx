@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { 
-  Send, Sparkles, Volume2, VolumeX, Copy, Check, ThumbsUp, ThumbsDown, 
-  Ticket as TicketIcon, RotateCcw
+import {
+  Volume2, VolumeX, Copy, Check, ThumbsUp, ThumbsDown, RotateCcw
 } from 'lucide-react';
 import { ChatMessage } from '../types';
 

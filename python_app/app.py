@@ -1,24 +1,52 @@
-"""Standalone pure-Python Flask portal for Manav Rachna University (MRU)."""
+"""Standalone pure-Python Flask portal for Manav Rachna University (MRU).
+
+Features:
+- SQLite relational database with foreign keys and parameterized SQL queries
+- Student & DSW Admin authentication with scrypt password hashing
+- First-run Admin setup flow when MRU_ADMIN_PASSWORD is not set in .env
+- Event E-Passes with QR/Verification Matrix SVG & idempotent check-in
+- Live 4-Clan Championship leaderboard updated automatically on check-in
+- Pure-Python SVG analytics dashboard & formula-safe CSV exports
+- REST JSON API endpoints (/api/*) alongside zero-JS Jinja2 HTML pages
+- Gemini AI Campus Desk & ticket auto-triage via official google-genai SDK
+"""
 
 from __future__ import annotations
 
 import copy
+import csv
+import io
 import json
 import math
 import os
-import random
 import secrets
+import threading
+import time
 from datetime import datetime
-from pathlib import Path
-from typing import Any
+from functools import wraps
+from typing import Any, Callable
+from urllib.parse import urlparse
 
 from dotenv import load_dotenv
-from flask import Flask, flash, redirect, render_template, request, session, url_for
+from flask import (
+    Flask,
+    Response,
+    abort,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 
+import database as db
+import event_sync
+from analytics import compute_admin_analytics, generate_pass_qr_svg
 from campus_data import (
     ALL_BLOCKS,
     CAMPUS_BUILDINGS,
-    CAMPUS_CLANS,
     CAMPUS_DEPARTMENTS,
     CAMPUS_FORMS,
     CAMPUS_PHOTOS,
@@ -28,8 +56,6 @@ from campus_data import (
     FAQ_DATA,
     GRADE_SCALE,
     INITIAL_COURSES,
-    INITIAL_EVENTS,
-    INITIAL_TICKETS,
     PHOTO_CATEGORIES,
     SUGGESTED_PROMPTS,
     TICKET_CATEGORIES,
@@ -39,17 +65,10 @@ from campus_data import (
 
 load_dotenv()
 
-BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
-DATA_DIR.mkdir(parents=True, exist_ok=True)
-
-EVENTS_FILE = DATA_DIR / "events.json"
-TICKETS_FILE = DATA_DIR / "tickets.json"
-RSVPS_FILE = DATA_DIR / "rsvps.json"
-ALERTS_FILE = DATA_DIR / "sos_alerts.json"
-
 app = Flask(__name__)
-app.secret_key = os.getenv("FLASK_SECRET_KEY") or secrets.token_hex(24)
+app.secret_key = os.getenv("FLASK_SECRET_KEY") or secrets.token_hex(32)
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = "gemini-helium"
@@ -60,7 +79,6 @@ ALLOWED_TICKET_CATS = set(TICKET_CATEGORIES)
 ALLOWED_PRIORITIES = set(TICKET_PRIORITIES)
 ALLOWED_STATUSES = set(TICKET_STATUSES)
 ALLOWED_GRADES = set(GRADE_SCALE.keys())
-ALLOWED_CLANS = {c["name"] for c in CAMPUS_CLANS}
 
 DEPARTMENT_BY_CATEGORY = {
     "Academic": "Office of Academic Advising & Registrar (Block A)",
@@ -71,22 +89,50 @@ DEPARTMENT_BY_CATEGORY = {
     "Health & Counseling": "Student Wellness & Counseling Centre (Block N)",
 }
 
-
-def load_json(path: Path, default: Any) -> Any:
-    """Load JSON data from disk, creating the file with defaults if absent."""
-    if not path.exists():
-        data = copy.deepcopy(default)
-        save_json(path, data)
-        return data
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
-        return copy.deepcopy(default)
+# Ensure SQLite schema and reference records exist before serving requests.
+db.init_db()
 
 
-def save_json(path: Path, data: Any) -> None:
-    """Persist JSON data safely to disk."""
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+# ---------- Security & Helper Functions ----------
+
+def get_current_user() -> dict[str, Any] | None:
+    """Return active signed-in user dict stored in Flask session, if any."""
+    user = session.get("user")
+    return user if isinstance(user, dict) and user.get("role") in {"student", "admin"} else None
+
+
+def is_admin() -> bool:
+    user = get_current_user()
+    return bool(user and user.get("role") == "admin")
+
+
+def admin_required(view: Callable[..., Any]) -> Callable[..., Any]:
+    """Restrict access to authenticated DSW Admin sessions."""
+
+    @wraps(view)
+    def wrapped(*args: Any, **kwargs: Any) -> Any:
+        if not is_admin():
+            if request.path.startswith("/api/"):
+                return jsonify({"error": "Administrator authentication required."}), 401
+            flash("Please sign in with an administrator account to access that page.", "error")
+            return redirect(url_for("admin_login_page", next=request.path))
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+@app.before_request
+def check_same_origin_for_mutations() -> Any:
+    """Verify Origin matches Host/X-Forwarded-Host on cookie-authenticated mutations."""
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        origin = request.headers.get("Origin")
+        if origin:
+            origin_host = urlparse(origin).netloc.lower()
+            expected_host = (
+                request.headers.get("X-Forwarded-Host") or request.host or ""
+            ).split(",")[0].strip().lower()
+            if origin_host and expected_host and origin_host != expected_host:
+                abort(403, description="Cross-origin state-changing request rejected.")
 
 
 def safe_redirect_target(target: str | None, fallback: str = "/") -> str:
@@ -94,6 +140,32 @@ def safe_redirect_target(target: str | None, fallback: str = "/") -> str:
     if target and target.startswith("/") and not target.startswith("//"):
         return target
     return fallback
+
+
+def csv_safe_cell(value: Any) -> str:
+    """Neutralize spreadsheet formula prefixes in exported CSV fields."""
+    text = str(value if value is not None else "")
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
+
+
+def make_csv_response(filename: str, headers: list[str], rows: list[list[Any]]) -> Response:
+    """Build a downloadable UTF-8 CSV HTTP response."""
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(headers)
+    for row in rows:
+        writer.writerow([csv_safe_cell(v) for v in row])
+    return Response(
+        buf.getvalue(),
+        mimetype="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+def get_allowed_clans() -> set[str]:
+    return {c["name"] for c in db.list_clans()}
 
 
 def calculate_attendance(total: int, attended: int) -> dict[str, Any]:
@@ -111,6 +183,64 @@ def calculate_attendance(total: int, attended: int) -> dict[str, Any]:
         "needed_for_75": needed_for_75,
         "safe_to_miss": safe_to_miss,
     }
+
+
+def compute_gpa_summary(
+    courses: list[dict[str, Any]],
+    prior_credits: float,
+    prior_cgpa: float,
+    target_cgpa: float,
+) -> dict[str, Any]:
+    """Compute MRU 10.0 scale SGPA, projected CGPA, and target advice."""
+    term_credits = sum(max(0.0, float(c.get("credits", 0))) for c in courses)
+    term_points = sum(
+        GRADE_SCALE.get(c.get("grade", "F"), 0.0) * max(0.0, float(c.get("credits", 0)))
+        for c in courses
+    )
+    term_gpa = (term_points / term_credits) if term_credits > 0 else 0.0
+
+    total_credits = prior_credits + term_credits
+    total_points = prior_credits * prior_cgpa + term_points
+    projected_cgpa = (total_points / total_credits) if total_credits > 0 else 0.0
+
+    next_sem_credits = 15.0
+    needed_points = target_cgpa * (total_credits + next_sem_credits) - total_points
+    needed_avg = needed_points / next_sem_credits
+
+    if projected_cgpa >= 9.0:
+        standing = "First Class with Distinction (Honors)"
+    elif projected_cgpa >= 7.5:
+        standing = "First Class · Dean's Honor Roll"
+    elif projected_cgpa >= 5.0:
+        standing = "Good Academic Standing"
+    else:
+        standing = "Academic Advising Probation"
+
+    return {
+        "courses": courses,
+        "prior_credits": prior_credits,
+        "prior_cgpa": prior_cgpa,
+        "target_cgpa": target_cgpa,
+        "term_credits": term_credits,
+        "term_points": term_points,
+        "term_gpa": term_gpa,
+        "total_credits": total_credits,
+        "projected_cgpa": projected_cgpa,
+        "needed_avg": needed_avg,
+        "standing": standing,
+    }
+
+
+def get_gpa_state() -> dict[str, Any]:
+    """Retrieve and validate CGPA calculator state stored in session."""
+    if "gpa_courses" not in session:
+        session["gpa_courses"] = copy.deepcopy(INITIAL_COURSES)
+    return compute_gpa_summary(
+        courses=session.get("gpa_courses", INITIAL_COURSES),
+        prior_credits=float(session.get("gpa_prior_credits", 45)),
+        prior_cgpa=float(session.get("gpa_prior_cgpa", 8.20)),
+        target_cgpa=float(session.get("gpa_target_cgpa", 8.60)),
+    )
 
 
 def identify_sources(message: str) -> list[str]:
@@ -137,10 +267,7 @@ def identify_sources(message: str) -> list[str]:
 
 
 def ask_gemini(message: str, history: list[dict[str, Any]]) -> tuple[str | None, str | None]:
-    """Call Gemini via the official google-genai Python SDK.
-
-    Returns (reply_text, error_message).
-    """
+    """Call Gemini via the official google-genai Python SDK."""
     if not GEMINI_API_KEY:
         return (
             None,
@@ -223,57 +350,9 @@ def triage_ticket_with_ai(title: str, description: str) -> dict[str, str]:
         }
 
 
-def get_gpa_state() -> dict[str, Any]:
-    """Retrieve and validate the CGPA calculator state stored in session."""
-    if "gpa_courses" not in session:
-        session["gpa_courses"] = copy.deepcopy(INITIAL_COURSES)
-    courses = session.get("gpa_courses", INITIAL_COURSES)
-    prior_credits = float(session.get("gpa_prior_credits", 45))
-    prior_cgpa = float(session.get("gpa_prior_cgpa", 8.20))
-    target_cgpa = float(session.get("gpa_target_cgpa", 8.60))
-
-    term_credits = sum(max(0.0, float(c.get("credits", 0))) for c in courses)
-    term_points = sum(
-        GRADE_SCALE.get(c.get("grade", "F"), 0.0) * max(0.0, float(c.get("credits", 0)))
-        for c in courses
-    )
-    term_gpa = (term_points / term_credits) if term_credits > 0 else 0.0
-
-    total_credits = prior_credits + term_credits
-    total_points = prior_credits * prior_cgpa + term_points
-    projected_cgpa = (total_points / total_credits) if total_credits > 0 else 0.0
-
-    next_sem_credits = 15.0
-    needed_points = target_cgpa * (total_credits + next_sem_credits) - total_points
-    needed_avg = needed_points / next_sem_credits
-
-    if projected_cgpa >= 9.0:
-        standing = "First Class with Distinction (Honors)"
-    elif projected_cgpa >= 7.5:
-        standing = "First Class · Dean's Honor Roll"
-    elif projected_cgpa >= 5.0:
-        standing = "Good Academic Standing"
-    else:
-        standing = "Academic Advising Probation"
-
-    return {
-        "courses": courses,
-        "prior_credits": prior_credits,
-        "prior_cgpa": prior_cgpa,
-        "target_cgpa": target_cgpa,
-        "term_credits": term_credits,
-        "term_points": term_points,
-        "term_gpa": term_gpa,
-        "total_credits": total_credits,
-        "projected_cgpa": projected_cgpa,
-        "needed_avg": needed_avg,
-        "standing": standing,
-    }
-
-
 @app.context_processor
 def inject_globals() -> dict[str, Any]:
-    """Inject shared emergency overlay state and year into all templates."""
+    """Inject shared emergency overlay state, user session, and year into all templates."""
     show_sos = request.args.get("sos") == "1"
     sos_sent = session.pop("sos_sent", False)
     return {
@@ -281,12 +360,16 @@ def inject_globals() -> dict[str, Any]:
         "emergency_contacts": EMERGENCY_CONTACTS,
         "show_sos": show_sos,
         "sos_sent": sos_sent,
+        "current_user": get_current_user(),
+        "is_admin": is_admin(),
     }
 
 
+# ---------- Public Campus Pages ----------
+
 @app.route("/", methods=["GET"])
 def home() -> str:
-    """Home page: MRU brief, Attendance 75% Planner, Campus Pulse, Gallery & Clans."""
+    """Home page: MRU brief, Attendance 75% Planner, Campus Pulse, Gallery & live Clans."""
     try:
         total = int(request.args.get("total", 45))
     except ValueError:
@@ -307,7 +390,8 @@ def home() -> str:
     selected_photo_id = request.args.get("photo", "")
     selected_photo = next((p for p in CAMPUS_PHOTOS if p["id"] == selected_photo_id), None)
 
-    events = load_json(EVENTS_FILE, INITIAL_EVENTS)
+    events = db.list_events(include_unapproved=False)
+    clans = db.list_clans()
 
     return render_template(
         "home.html",
@@ -317,7 +401,7 @@ def home() -> str:
         active_photo_cat=photo_cat,
         photos=filtered_photos,
         selected_photo=selected_photo,
-        clans=CAMPUS_CLANS,
+        clans=clans,
         upcoming_events=events[:3],
         total_events=len(events),
     )
@@ -325,17 +409,11 @@ def home() -> str:
 
 @app.route("/sos/dispatch", methods=["POST"])
 def dispatch_sos() -> Any:
-    """Log a silent campus emergency alert and return to the calling page."""
+    """Log a silent campus emergency alert in SQLite and return to calling page."""
     location_note = request.form.get("location", "Campus Area (Unverified)").strip()[:160]
-    alerts = load_json(ALERTS_FILE, [])
-    alerts.append(
-        {
-            "id": f"SOS-{datetime.now().strftime('%Y%m%d%H%M%S')}",
-            "location": location_note or "Campus Area",
-            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        }
-    )
-    save_json(ALERTS_FILE, alerts)
+    user = get_current_user()
+    reporter = user["full_name"] if user else "Anonymous"
+    db.create_sos_alert(location_note or "Campus Area", reported_by=reporter)
     session["sos_sent"] = True
     next_url = safe_redirect_target(request.form.get("next"), "/")
     if "sos=1" not in next_url:
@@ -346,8 +424,8 @@ def dispatch_sos() -> Any:
 
 @app.route("/events", methods=["GET"])
 def events_page() -> str:
-    """Campus Events directory covering Blocks A through S."""
-    events = load_json(EVENTS_FILE, INITIAL_EVENTS)
+    """Approved Campus Events directory covering Blocks A through S."""
+    events = db.list_events(include_unapproved=False)
     selected_block = request.args.get("block", "All")
     selected_cat = request.args.get("category", "All")
     query = request.args.get("q", "").strip()
@@ -396,13 +474,14 @@ def events_page() -> str:
         total_events=len(events),
         rsvp_event=rsvp_event,
         show_propose=show_propose,
-        clans=CAMPUS_CLANS,
+        clans=db.list_clans(),
+        last_sync=db.get_last_sync_log(),
     )
 
 
 @app.route("/events/propose", methods=["POST"])
 def propose_event() -> Any:
-    """Save a newly proposed campus event for any block A through S."""
+    """Save a proposed campus event. Admins publish immediately; others enter review queue."""
     title = request.form.get("title", "").strip()[:140]
     if not title:
         flash("Event title is required.", "error")
@@ -415,9 +494,9 @@ def propose_event() -> Any:
     if category not in ALLOWED_EVENT_CATS:
         category = "Cultural & Arts"
 
-    events = load_json(EVENTS_FILE, INITIAL_EVENTS)
+    approval_status = "approved" if is_admin() else "pending"
     new_event = {
-        "id": f"EVT-MRU-{datetime.now().strftime('%H%M%S')}",
+        "id": f"EVT-MRU-{datetime.now().strftime('%H%M%S')}-{secrets.randbelow(900) + 100}",
         "title": title,
         "subtitle": request.form.get("subtitle", "").strip()[:160] or "Campus Student Community Event",
         "category": category,
@@ -440,73 +519,115 @@ def propose_event() -> Any:
         or "An official event submitted on the Manav Rachna University academic & cultural calendar.",
         "highlights": [
             "Official University Attendance Recorded",
-            "Clan Points Credited upon ID Barcode Scan",
+            "Clan Points Credited upon E-Pass Check-In",
         ],
         "registrationStatus": "Open",
+        "approvalStatus": approval_status,
         "capacity": 200,
-        "registeredCount": 1,
+        "registeredCount": 0,
         "clanPointsAwarded": 250,
         "entryFee": "Free (Student ID Required)",
     }
-    events.insert(0, new_event)
-    save_json(EVENTS_FILE, events)
-    flash(f'Event "{title}" scheduled in {block}.', "success")
-    return redirect(url_for("events_page", block=block))
+    db.create_event(new_event)
+    if approval_status == "approved":
+        flash(f'Event "{title}" published live in {block}.', "success")
+        return redirect(url_for("events_page", block=block))
+    flash(
+        f'Event "{title}" submitted for DSW review. Sign in to the Admin Portal to approve and publish it.',
+        "success",
+    )
+    return redirect(url_for("events_page"))
 
 
 @app.route("/events/<event_id>/rsvp", methods=["POST"])
 def rsvp_event_submit(event_id: str) -> Any:
-    """Create a digital admission E-Pass for an event."""
-    events = load_json(EVENTS_FILE, INITIAL_EVENTS)
-    event = next((e for e in events if e["id"] == event_id), None)
-    if not event:
-        flash("Event not found.", "error")
-        return redirect(url_for("events_page"))
-
-    student_name = request.form.get("studentName", "").strip()[:100] or "MRU Student"
-    student_id = request.form.get("studentId", "").strip()[:40] or "2024MRUCS0881"
-    clan = request.form.get("clan", "Wild Cats")
-    if clan not in ALLOWED_CLANS:
+    """Create a digital admission E-Pass in SQLite for an approved event."""
+    user = get_current_user()
+    student_name = (
+        request.form.get("studentName", "").strip()[:100]
+        or (user["full_name"] if user else "MRU Student")
+    )
+    student_id = (
+        request.form.get("studentId", "").strip()[:40]
+        or (user["student_id"] if user and user.get("student_id") else "2024MRUCS0881")
+    )
+    clan = request.form.get("clan", user["clan"] if user else "Wild Cats")
+    if clan not in get_allowed_clans():
         clan = "Wild Cats"
 
-    pass_code = f"MRU-PASS-{random.randint(100000, 999999)}"
-    rsvps = load_json(RSVPS_FILE, {})
-    rsvps[pass_code] = {
-        "passCode": pass_code,
-        "eventId": event["id"],
-        "eventTitle": event["title"],
-        "date": event["date"],
-        "time": event["time"],
-        "block": event["block"],
-        "venueDetails": event["venueDetails"],
-        "studentName": student_name,
-        "studentId": student_id,
-        "clan": clan,
-        "clanPoints": event.get("clanPointsAwarded", 250),
-        "issuedAt": datetime.now().strftime("%Y-%m-%d %H:%M"),
-    }
-    save_json(RSVPS_FILE, rsvps)
+    rsvp = db.create_rsvp(
+        event_id=event_id,
+        student_name=student_name,
+        student_id=student_id,
+        clan=clan,
+        user_id=user["id"] if user else None,
+    )
+    if not rsvp:
+        flash("Event not found or not yet approved.", "error")
+        return redirect(url_for("events_page"))
 
-    event["registeredCount"] = int(event.get("registeredCount", 0)) + 1
-    save_json(EVENTS_FILE, events)
-    return redirect(url_for("view_pass", pass_code=pass_code))
+    return redirect(url_for("view_pass", pass_code=rsvp["passCode"]))
 
 
 @app.route("/pass/<pass_code>", methods=["GET"])
 def view_pass(pass_code: str) -> Any:
-    """Printable digital Event Admission E-Pass."""
-    rsvps = load_json(RSVPS_FILE, {})
-    ticket_pass = rsvps.get(pass_code)
+    """Printable digital Event Admission E-Pass with QR/verification SVG."""
+    ticket_pass = db.get_rsvp(pass_code)
     if not ticket_pass:
         flash("Event pass not found.", "error")
         return redirect(url_for("events_page"))
-    return render_template("pass.html", active_tab="events", ticket_pass=ticket_pass)
+    verify_url = url_for("verify_pass", pass_code=pass_code, _external=True)
+    qr_svg, is_real_qr = generate_pass_qr_svg(verify_url)
+    return render_template(
+        "pass.html",
+        active_tab="events",
+        ticket_pass=ticket_pass,
+        qr_svg=qr_svg,
+        is_real_qr=is_real_qr,
+        verify_url=verify_url,
+    )
 
+
+@app.route("/verify/<pass_code>", methods=["GET"])
+def verify_pass(pass_code: str) -> Any:
+    """Pass Verification Desk displaying attendance status and Admin check-in button."""
+    ticket_pass = db.get_rsvp(pass_code)
+    if not ticket_pass:
+        flash("Invalid or unknown pass code.", "error")
+        return redirect(url_for("events_page"))
+    return render_template("verify.html", active_tab="events", ticket_pass=ticket_pass)
+
+
+@app.route("/verify/<pass_code>/checkin", methods=["POST"])
+@admin_required
+def checkin_pass(pass_code: str) -> Any:
+    """Idempotent Admin check-in that awards Clan points exactly once."""
+    admin_user = get_current_user()
+    checked_by = admin_user["full_name"] if admin_user else "DSW Admin"
+    outcome, rsvp = db.check_in_rsvp(pass_code, checked_by=checked_by)
+    if outcome == "not_found" or not rsvp:
+        flash("Pass code not found.", "error")
+        return redirect(url_for("admin_portal"))
+    if outcome == "already_checked_in":
+        flash(
+            f"Pass {pass_code} was already checked in at {rsvp['checkedInAt']}. No duplicate Clan points awarded.",
+            "error",
+        )
+    else:
+        flash(
+            f"Verified! {rsvp['studentName']} checked in and +{rsvp['clanPoints']} PTS credited live to {rsvp['clan']}.",
+            "success",
+        )
+    next_url = safe_redirect_target(request.form.get("next"), url_for("verify_pass", pass_code=pass_code))
+    return redirect(next_url)
+
+
+# ---------- Tickets & Grievances ----------
 
 @app.route("/tickets", methods=["GET"])
 def tickets_page() -> str:
-    """Grievances & Tickets tracker."""
-    tickets = load_json(TICKETS_FILE, INITIAL_TICKETS)
+    """Grievances & Tickets tracker backed by SQLite."""
+    tickets = db.list_tickets()
     status_filter = request.args.get("status", "All")
     cat_filter = request.args.get("category", "All")
     query = request.args.get("q", "").strip()
@@ -563,7 +684,7 @@ def tickets_page() -> str:
 
 @app.route("/tickets/create", methods=["POST"])
 def create_ticket() -> Any:
-    """Create a new campus grievance ticket."""
+    """Create a new campus grievance ticket in SQLite."""
     title = request.form.get("title", "").strip()[:160]
     description = request.form.get("description", "").strip()[:1500]
     if not title or not description:
@@ -584,79 +705,460 @@ def create_ticket() -> Any:
     if priority not in ALLOWED_PRIORITIES:
         priority = "Medium"
 
-    student_name = request.form.get("studentName", "").strip()[:100] or "Alex Rivera"
-    student_id = request.form.get("studentId", "").strip()[:40] or "2024MRUCS0881"
-    student_email = request.form.get("studentEmail", "").strip()[:120] or "student@mru.edu.in"
+    user = get_current_user()
+    student_name = (
+        request.form.get("studentName", "").strip()[:100]
+        or (user["full_name"] if user else "Alex Rivera")
+    )
+    student_id = (
+        request.form.get("studentId", "").strip()[:40]
+        or (user["student_id"] if user and user.get("student_id") else "2024MRUCS0881")
+    )
+    student_email = (
+        request.form.get("studentEmail", "").strip()[:120]
+        or (user["email"] if user and user.get("email") else "student@mru.edu.in")
+    )
 
-    tickets = load_json(TICKETS_FILE, INITIAL_TICKETS)
-    next_num = 1043 + len(tickets)
-    ticket_id = f"TKT-{next_num}"
-    now = datetime.now().strftime("%Y-%m-%d %H:%M")
-
-    new_ticket = {
-        "id": ticket_id,
-        "title": title,
-        "description": description,
-        "category": category,
-        "priority": priority,
-        "status": "Open",
-        "studentName": student_name,
-        "studentId": student_id,
-        "studentEmail": student_email,
-        "departmentAssigned": DEPARTMENT_BY_CATEGORY.get(category, "Department of Student Welfare (Block J)"),
-        "createdAt": now,
-        "updatedAt": now,
-        "updates": [
-            {
-                "id": f"u-{datetime.now().strftime('%H%M%S')}",
-                "author": student_name,
-                "text": "Ticket submitted via the Manav Rachna University Helpdesk Portal.",
-                "timestamp": now,
-                "isOfficial": False,
-            }
-        ],
-    }
-    tickets.insert(0, new_ticket)
-    save_json(TICKETS_FILE, tickets)
-    flash(f"Ticket {ticket_id} logged and assigned to {new_ticket['departmentAssigned']}.", "success")
+    department = DEPARTMENT_BY_CATEGORY.get(category, "Department of Student Welfare (Block J)")
+    ticket_id = db.create_ticket(
+        {
+            "title": title,
+            "description": description,
+            "category": category,
+            "priority": priority,
+            "user_id": user["id"] if user else None,
+            "studentName": student_name,
+            "studentId": student_id,
+            "studentEmail": student_email,
+            "departmentAssigned": department,
+        }
+    )
+    flash(f"Ticket {ticket_id} logged and assigned to {department}.", "success")
     return redirect(url_for("tickets_page", ticket=ticket_id))
 
 
 @app.route("/tickets/<ticket_id>/reply", methods=["POST"])
 def reply_ticket(ticket_id: str) -> Any:
-    """Append a reply or official status update to an existing ticket."""
-    tickets = load_json(TICKETS_FILE, INITIAL_TICKETS)
-    ticket = next((t for t in tickets if t["id"] == ticket_id), None)
+    """Append a reply; only authenticated Admins may change official status or flag official replies."""
+    ticket = db.get_ticket(ticket_id)
     if not ticket:
         flash("Ticket not found.", "error")
         return redirect(url_for("tickets_page"))
 
+    user = get_current_user()
     text = request.form.get("text", "").strip()[:1000]
-    author = request.form.get("author", "").strip()[:100] or "Student"
-    new_status = request.form.get("status", ticket["status"])
-    is_official = request.form.get("isOfficial") == "1"
+    author = (
+        request.form.get("author", "").strip()[:100]
+        or (user["full_name"] if user else "Student")
+    )
+    admin_mode = is_admin()
+    new_status = request.form.get("status", ticket["status"]) if admin_mode else None
+    if new_status and new_status not in ALLOWED_STATUSES:
+        new_status = None
+    official_flag = admin_mode and (request.form.get("isOfficial") == "1")
 
-    now = datetime.now().strftime("%Y-%m-%d %H:%M")
-    if new_status in ALLOWED_STATUSES and new_status != ticket["status"]:
-        ticket["status"] = new_status
-        ticket["updatedAt"] = now
-
-    if text:
-        ticket.setdefault("updates", []).append(
-            {
-                "id": f"u-{datetime.now().strftime('%H%M%S%f')}",
-                "author": author,
-                "text": text,
-                "timestamp": now,
-                "isOfficial": is_official,
-            }
-        )
-        ticket["updatedAt"] = now
-
-    save_json(TICKETS_FILE, tickets)
+    db.add_ticket_update(
+        ticket_id=ticket_id,
+        author=author,
+        text=text,
+        new_status=new_status,
+        is_official=official_flag,
+    )
     flash(f"Ticket {ticket_id} updated.", "success")
     return redirect(url_for("tickets_page", ticket=ticket_id))
 
+
+# ---------- Authentication & First-Run Admin Setup ----------
+
+@app.route("/register", methods=["GET", "POST"])
+def register_page() -> Any:
+    """Student self-registration with scrypt password hashing."""
+    clans = db.list_clans()
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        full_name = request.form.get("full_name", "").strip()
+        student_id = request.form.get("student_id", "").strip()
+        email = request.form.get("email", "").strip()
+        clan = request.form.get("clan", "Wild Cats")
+        password = request.form.get("password", "")
+        if clan not in {c["name"] for c in clans}:
+            clan = "Wild Cats"
+
+        ok, msg = db.create_user(
+            username=username,
+            full_name=full_name,
+            password=password,
+            role="student",
+            student_id=student_id,
+            email=email,
+            clan=clan,
+        )
+        if not ok:
+            flash(msg, "error")
+            return render_template("auth.html", mode="register", clans=clans, next_url="/")
+
+        user = db.authenticate_user(username, password)
+        if user:
+            session["user"] = user
+            session.modified = True
+        flash(f"Welcome to Manav Rachna University, {full_name or username}!", "success")
+        return redirect(url_for("home"))
+
+    return render_template("auth.html", mode="register", clans=clans, next_url="/")
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login_page() -> Any:
+    """Dedicated Student Login page."""
+    next_url = safe_redirect_target(request.values.get("next"), "/")
+
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        user = db.authenticate_user(username, password)
+        if not user:
+            flash("Invalid username or password.", "error")
+            return render_template("auth.html", mode="login", next_url=next_url)
+        if user["role"] == "admin":
+            flash("That is an Administrator account. Please sign in on the dedicated Admin Login page.", "error")
+            return redirect(url_for("admin_login_page"))
+        session["user"] = user
+        session.modified = True
+        flash(f"Welcome back, {user['full_name']}!", "success")
+        return redirect(next_url)
+
+    return render_template("auth.html", mode="login", next_url=next_url)
+
+
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login_page() -> Any:
+    """Dedicated DSW Administrator Login page."""
+    next_url = safe_redirect_target(request.values.get("next"), url_for("admin_portal"))
+    needs_admin_setup = (not db.has_admin_account()) and (not os.getenv("MRU_ADMIN_PASSWORD", "").strip())
+
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        user = db.authenticate_user(username, password)
+        if not user:
+            flash("Invalid administrator username or password.", "error")
+            return render_template(
+                "admin_login.html",
+                mode="login",
+                next_url=next_url,
+                needs_admin_setup=needs_admin_setup,
+            )
+        if user["role"] != "admin":
+            flash("That account is a Student account, not an Administrator. Please use an Admin account here.", "error")
+            return render_template(
+                "admin_login.html",
+                mode="login",
+                next_url=next_url,
+                needs_admin_setup=needs_admin_setup,
+            )
+        session["user"] = user
+        session.modified = True
+        flash(f"Signed in as {user['full_name']} (Admin).", "success")
+        return redirect(next_url)
+
+    return render_template(
+        "admin_login.html",
+        mode="login",
+        next_url=next_url,
+        needs_admin_setup=needs_admin_setup,
+    )
+
+
+@app.route("/admin/setup", methods=["GET", "POST"])
+def admin_setup_page() -> Any:
+    """One-time first-run Administrator claim form when no admin exists yet."""
+    if db.has_admin_account() or os.getenv("MRU_ADMIN_PASSWORD", "").strip():
+        flash("Administrator account is already configured. Please sign in.", "error")
+        return redirect(url_for("admin_login_page", next=url_for("admin_portal")))
+
+    if request.method == "POST":
+        username = request.form.get("username", "admin").strip()
+        full_name = request.form.get("full_name", "DSW Portal Administrator").strip()
+        password = request.form.get("password", "")
+        confirm = request.form.get("confirm_password", "")
+        if password != confirm:
+            flash("Passwords do not match.", "error")
+            return render_template("admin_login.html", mode="admin_setup", next_url=url_for("admin_portal"))
+
+        ok, msg = db.claim_initial_admin(username=username, full_name=full_name, password=password)
+        if not ok:
+            flash(msg, "error")
+            return render_template("admin_login.html", mode="admin_setup", next_url=url_for("admin_portal"))
+
+        user = db.authenticate_user(username, password)
+        if user:
+            session["user"] = user
+            session.modified = True
+        flash("Administrator account created and signed in. Setup is now locked.", "success")
+        return redirect(url_for("admin_portal"))
+
+    return render_template("admin_login.html", mode="admin_setup", next_url=url_for("admin_portal"))
+
+
+@app.route("/logout", methods=["POST"])
+def logout() -> Any:
+    """Clear current user session and redirect to the matching login page."""
+    was_admin = is_admin()
+    session.pop("user", None)
+    flash("You have been logged out successfully.", "success")
+    return redirect(url_for("admin_login_page" if was_admin else "login_page"))
+
+
+# ---------- Protected Admin / DSW Command Portal ----------
+
+@app.route("/admin", methods=["GET"])
+@admin_required
+def admin_portal() -> str:
+    """DSW Admin Dashboard with pure-Python SVG analytics, approvals & check-ins."""
+    events = db.list_events(include_unapproved=True)
+    tickets = db.list_tickets()
+    clans = db.list_clans()
+    rsvps = db.list_rsvps(limit=50)
+    sos_alerts = db.list_sos_alerts(limit=30)
+    clan_log = db.list_clan_point_log(limit=15)
+
+    analytics = compute_admin_analytics(events, tickets, clans, rsvps, sos_alerts)
+    pending_events = [e for e in events if e.get("approvalStatus") == "pending"]
+
+    return render_template(
+        "admin.html",
+        active_tab="admin",
+        analytics=analytics,
+        pending_events=pending_events,
+        events=events,
+        tickets=tickets,
+        ticket_statuses=TICKET_STATUSES,
+        clans=clans,
+        clan_log=clan_log,
+        rsvps=rsvps,
+        sos_alerts=sos_alerts,
+        last_sync=db.get_last_sync_log(),
+    )
+
+
+@app.route("/admin/events/sync", methods=["POST"])
+@admin_required
+def admin_sync_events() -> Any:
+    """Fetch newly announced official events from manavrachna.edu.in into SQLite."""
+    result = event_sync.sync_official_mru_events(db)
+    flash(result["message"], "success" if result["status"] in {"ok", "partial"} else "error")
+    return redirect(url_for("admin_portal"))
+
+
+@app.route("/admin/events/<event_id>/approve", methods=["POST"])
+@admin_required
+def admin_approve_event(event_id: str) -> Any:
+    decision = request.form.get("decision", "approved")
+    if decision not in {"approved", "rejected", "pending"}:
+        decision = "approved"
+    if db.set_event_approval(event_id, decision):
+        flash(f"Event {event_id} marked as {decision}.", "success")
+    else:
+        flash("Event not found.", "error")
+    return redirect(url_for("admin_portal"))
+
+
+@app.route("/admin/tickets/<ticket_id>/update", methods=["POST"])
+@admin_required
+def admin_update_ticket(ticket_id: str) -> Any:
+    admin_user = get_current_user()
+    new_status = request.form.get("status", "In Progress")
+    if new_status not in ALLOWED_STATUSES:
+        new_status = "In Progress"
+    note = request.form.get("note", "").strip()[:600]
+    resolution = note if new_status in {"Resolved", "Closed"} and note else None
+
+    ok = db.add_ticket_update(
+        ticket_id=ticket_id,
+        author=f"{admin_user['full_name'] if admin_user else 'DSW Admin'} (Official)",
+        text=note or f"Status updated to {new_status} by DSW Administrator.",
+        new_status=new_status,
+        is_official=True,
+        resolution_notes=resolution,
+    )
+    flash(f"Ticket {ticket_id} updated to {new_status}." if ok else "Ticket not found.", "success" if ok else "error")
+    return redirect(url_for("admin_portal"))
+
+
+@app.route("/admin/sos/<alert_id>/status", methods=["POST"])
+@admin_required
+def admin_update_sos(alert_id: str) -> Any:
+    status = request.form.get("status", "Acknowledged")
+    ok = db.set_sos_status(alert_id, status)
+    flash(f"SOS alert {alert_id} marked {status}." if ok else "SOS alert not found.", "success" if ok else "error")
+    return redirect(url_for("admin_portal"))
+
+
+@app.route("/admin/clans/adjust", methods=["POST"])
+@admin_required
+def admin_adjust_clan() -> Any:
+    clan_name = request.form.get("clan_name", "")
+    reason = request.form.get("reason", "").strip()[:200] or "Manual DSW championship award"
+    try:
+        delta = max(-2000, min(2000, int(request.form.get("delta", 0))))
+    except ValueError:
+        delta = 0
+
+    if delta == 0:
+        flash("Point adjustment must be a non-zero integer.", "error")
+        return redirect(url_for("admin_portal"))
+
+    admin_user = get_current_user()
+    ok = db.adjust_clan_points(clan_name, delta, reason, admin_user["full_name"] if admin_user else "Admin")
+    if ok:
+        sign = "+" if delta > 0 else ""
+        flash(f"Applied {sign}{delta} PTS to {clan_name}.", "success")
+    else:
+        flash("Clan not found.", "error")
+    return redirect(url_for("admin_portal"))
+
+
+# ---------- One-Click CSV Reports (Formula-Safe) ----------
+
+@app.route("/admin/export/events.csv", methods=["GET"])
+@admin_required
+def export_events_csv() -> Response:
+    events = db.list_events(include_unapproved=True)
+    rows = [
+        [
+            e["id"], e["title"], e["category"], e["date"], e["time"], e["block"],
+            e["venueDetails"], e["organizer"], e["approvalStatus"],
+            e["registeredCount"], e["capacity"], e["clanPointsAwarded"],
+        ]
+        for e in events
+    ]
+    return make_csv_response(
+        "mru_events_report.csv",
+        ["ID", "Title", "Category", "Date", "Time", "Block", "Venue", "Organizer", "Approval", "Registered", "Capacity", "ClanPoints"],
+        rows,
+    )
+
+
+@app.route("/admin/export/tickets.csv", methods=["GET"])
+@admin_required
+def export_tickets_csv() -> Response:
+    tickets = db.list_tickets()
+    rows = [
+        [
+            t["id"], t["title"], t["category"], t["priority"], t["status"],
+            t["studentName"], t["studentId"], t["departmentAssigned"],
+            t["createdAt"], t["updatedAt"],
+        ]
+        for t in tickets
+    ]
+    return make_csv_response(
+        "mru_tickets_report.csv",
+        ["ID", "Title", "Category", "Priority", "Status", "Student", "RollNumber", "Department", "CreatedAt", "UpdatedAt"],
+        rows,
+    )
+
+
+@app.route("/admin/export/rsvps.csv", methods=["GET"])
+@admin_required
+def export_rsvps_csv() -> Response:
+    rsvps = db.list_rsvps(limit=500)
+    rows = [
+        [
+            r["passCode"], r["eventId"], r["eventTitle"], r["block"], r["studentName"],
+            r["studentId"], r["clan"], r["clanPoints"], r["issuedAt"],
+            "Yes" if r["checkedIn"] else "No", r["checkedInAt"] or "",
+        ]
+        for r in rsvps
+    ]
+    return make_csv_response(
+        "mru_rsvps_report.csv",
+        ["PassCode", "EventID", "EventTitle", "Block", "Student", "RollNumber", "Clan", "ClanPoints", "IssuedAt", "CheckedIn", "CheckedInAt"],
+        rows,
+    )
+
+
+# ---------- REST JSON API Endpoints ----------
+
+@app.route("/api/health", methods=["GET"])
+def api_health() -> Response:
+    return jsonify(
+        {
+            "status": "ok",
+            "database": "sqlite",
+            "eventsCount": len(db.list_events(include_unapproved=False)),
+            "clansCount": len(db.list_clans()),
+            "aiConfigured": bool(GEMINI_API_KEY),
+        }
+    )
+
+
+@app.route("/api/events", methods=["GET"])
+def api_events() -> Response:
+    block = request.args.get("block", "")
+    category = request.args.get("category", "")
+    events = db.list_events(include_unapproved=False)
+    if block and block in ALLOWED_BLOCKS:
+        events = [e for e in events if e["block"] == block]
+    if category and category in ALLOWED_EVENT_CATS:
+        events = [e for e in events if e["category"] == category]
+    return jsonify({"count": len(events), "events": events})
+
+
+@app.route("/api/clans", methods=["GET"])
+def api_clans() -> Response:
+    clans = db.list_clans()
+    return jsonify({"clans": clans})
+
+
+@app.route("/api/attendance", methods=["GET"])
+def api_attendance() -> Response:
+    try:
+        total = int(request.args.get("total", 45))
+        attended = int(request.args.get("attended", 33))
+    except ValueError:
+        return jsonify({"error": "Parameters 'total' and 'attended' must be integers."}), 400
+    return jsonify(calculate_attendance(total, attended))
+
+
+@app.route("/api/gpa", methods=["POST"])
+def api_gpa() -> Any:
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Expected JSON request body."}), 400
+    courses_raw = payload.get("courses", INITIAL_COURSES)
+    if not isinstance(courses_raw, list):
+        return jsonify({"error": "'courses' must be a list."}), 400
+    try:
+        prior_credits = max(0.0, min(300.0, float(payload.get("prior_credits", 45))))
+        prior_cgpa = max(0.0, min(10.0, float(payload.get("prior_cgpa", 8.20))))
+        target_cgpa = max(0.0, min(10.0, float(payload.get("target_cgpa", 8.60))))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid numeric credit or CGPA values."}), 400
+
+    courses = []
+    for c in courses_raw[:20]:
+        if not isinstance(c, dict):
+            continue
+        grade = c.get("grade", "A")
+        if grade not in ALLOWED_GRADES:
+            grade = "A"
+        try:
+            cred = max(0.5, min(10.0, float(c.get("credits", 3.0))))
+        except (TypeError, ValueError):
+            cred = 3.0
+        courses.append({"code": str(c.get("code", "CRS"))[:20], "credits": cred, "grade": grade})
+
+    return jsonify(compute_gpa_summary(courses, prior_credits, prior_cgpa, target_cgpa))
+
+
+@app.route("/api/tickets", methods=["GET"])
+@admin_required
+def api_tickets() -> Response:
+    tickets = db.list_tickets()
+    return jsonify({"count": len(tickets), "tickets": tickets})
+
+
+# ---------- AI Desk, Map, Knowledge Base, GPA & Directory ----------
 
 @app.route("/ai-desk", methods=["GET"])
 def ai_desk() -> str:
@@ -686,7 +1188,6 @@ def ai_desk() -> str:
 
 @app.route("/ai-desk/send", methods=["POST"])
 def ai_desk_send() -> Any:
-    """Handle a chat message submitted to the Python AI Campus Desk."""
     message = request.form.get("message", "").strip()[:1200]
     if not message:
         return redirect(url_for("ai_desk"))
@@ -723,7 +1224,6 @@ def ai_desk_send() -> Any:
 
 @app.route("/ai-desk/reset", methods=["POST"])
 def ai_desk_reset() -> Any:
-    """Reset the chat conversation stored in session."""
     session.pop("chat_history", None)
     return redirect(url_for("ai_desk"))
 
@@ -797,17 +1297,11 @@ def knowledge_base() -> str:
 def gpa_page() -> str:
     """Manav Rachna 10.0 CGPA Forecaster."""
     state = get_gpa_state()
-    return render_template(
-        "gpa.html",
-        active_tab="gpa",
-        grade_scale=GRADE_SCALE,
-        **state,
-    )
+    return render_template("gpa.html", active_tab="gpa", grade_scale=GRADE_SCALE, **state)
 
 
 @app.route("/gpa/update", methods=["POST"])
 def gpa_update() -> Any:
-    """Update courses and prior CGPA parameters purely in Python."""
     action = request.form.get("action", "calculate")
 
     if action == "reset":
@@ -818,7 +1312,6 @@ def gpa_update() -> Any:
         session.modified = True
         return redirect(url_for("gpa_page"))
 
-    # Parse prior values safely
     try:
         prior_credits = max(0.0, min(300.0, float(request.form.get("prior_credits", 45))))
     except ValueError:
@@ -903,7 +1396,29 @@ def directory() -> str:
     )
 
 
+def _start_auto_sync_loop() -> None:
+    """Run a non-blocking background thread syncing official MRU web events."""
+    try:
+        interval_hours = max(1.0, float(os.getenv("MRU_SYNC_INTERVAL_HOURS", "6")))
+    except ValueError:
+        interval_hours = 6.0
+    interval_secs = interval_hours * 3600.0
+
+    def _worker() -> None:
+        while True:
+            try:
+                event_sync.sync_official_mru_events(db)
+            except Exception:
+                pass
+            time.sleep(interval_secs)
+
+    thread = threading.Thread(target=_worker, name="mru-event-sync", daemon=True)
+    thread.start()
+
+
 if __name__ == "__main__":
+    if os.getenv("MRU_AUTO_SYNC", "1") == "1":
+        _start_auto_sync_loop()
     port = int(os.getenv("PORT", "5000"))
     debug = os.getenv("FLASK_DEBUG", "0") == "1"
     app.run(host="127.0.0.1", port=port, debug=debug)

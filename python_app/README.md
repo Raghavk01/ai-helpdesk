@@ -1,101 +1,58 @@
-# Manav Rachna University (MRU) — Standalone Python Portal
+# Manav Rachna University (MRU) — Pure Python Portal
 
-A complete, pure-Python (**Flask + Jinja2**) version of the **Manav Rachna University AI Helpdesk, Campus Events & Student Life Portal** with all 19 campus blocks (Block A through Block S), the 4-Clan Championship ecosystem, the 75% Attendance Rule Planner, CGPA Forecaster, Grievance Ticket Desk, Knowledge Base & Forms, Campus Visual Archive (all 9 authentic campus photos), and optional Gemini AI Assistant powered by the `google-genai` Python SDK.
+A standalone, **100% Python (Flask + SQLite + Jinja2, zero JavaScript)** campus helpdesk, events, attendance, and analytics portal built for Manav Rachna University, Faridabad (Blocks A–S).
 
----
+## Key Features
+- **SQLite Relational Database (`database.py`)** — Normalized schema with foreign keys and parameterized SQL queries (`users`, `clans`, `events`, `rsvps`, `tickets`, `ticket_updates`, `sos_alerts`, `clan_point_log`). Auto-created and seeded on first run at `data/mru_portal.db`.
+- **Role-Based Auth & First-Run Admin Setup** — Student self-registration (`/register`), sign-in (`/login`), scrypt password hashing, and a one-time `/admin/setup` page that locks itself once the administrator account is created (or set `MRU_ADMIN_PASSWORD` in `.env`).
+- **Event E-Passes with QR / Verification Matrix & Live Clan Points** — RSVP to any approved event to receive a printable pass with a scannable SVG QR code (via `qrcode`, with automatic pure-Python matrix fallback). Admin check-in at `/verify/<pass_code>` is **idempotent** (prevents double-counting) and credits the student's Clan (*Air Falcons*, *Wild Cats*, *Forest Rhinos*, *Water Sharks*) live.
+- **DSW Admin & Analytics Portal (`/admin`)** — Pure-Python inline SVG bar charts (Clan standings, tickets by status/category, events by block A–S), pending event approval queue, official grievance status desk, SOS alert log, Clan point audit log, and one-click formula-safe CSV exports.
+- **REST JSON API (`/api/*`)** — Clean backend endpoints alongside the HTML UI:
+  - `GET /api/health`
+  - `GET /api/events?block=Block+M`
+  - `GET /api/clans`
+  - `GET /api/attendance?total=45&attended=33`
+  - `POST /api/gpa`
+  - `GET /api/tickets` *(Admin session required)*
+- **Student Utilities** — 75% Attendance Rule Planner, 10-point MRU CGPA Forecaster, Blocks A–S visual map & directory, Knowledge Base & Forms, authentic 9-photo MRU Gallery, and 24/7 SOS overlay.
+- **Gemini AI Desk & Ticket Auto-Triage** — Powered by the official `google-genai` Python SDK (`gemini-helium`).
 
-## Features Included
+## Quick Start (Local)
+```bash
+cd python_app
+python3 -m venv .venv
+source .venv/bin/activate      # On Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env           # Add GEMINI_API_KEY (and optional MRU_ADMIN_PASSWORD)
+python app.py
+```
+Open `http://127.0.0.1:5000`.
 
-1. **Home & Campus Visual Archive (`/`)**
-   - Editorial overview of Manav Rachna University (Sector 43, Aravalli Hills, Faridabad).
-   - 4 Student Welfare pillars.
-   - **Interactive Attendance 75% Rule Planner** (calculated server-side in Python — shows exact lectures needed to reach 75% or safe lectures you can miss).
-   - Daily Campus Pulse (Badkhal Mor Metro feeder shuttles, Block H Central Library timings, Food & Courtyard outlets).
-   - **9 Authentic Campus Photographs** with category filters and full-screen detail view.
-   - **4-Clan Championship Leaderboard** (*Air Falcons*, *Wild Cats*, *Forest Rhinos*, *Water Sharks*).
+## Running Automated Tests
+```bash
+cd python_app
+python3 -m unittest discover -s tests -v
+```
 
-2. **Campus Events Directory (`/events`)**
-   - Filter by any individual block from **Block A through Block S**, event category, or keyword search.
-   - Displays exact Date, Time, Block, Venue, Organizing Body, **Faculty Coordinator**, **Student Coordinator**, Capacity, and Clan Points.
-   - **RSVP & Digital E-Pass Generator** (`/pass/<code>`) — persists passes in `data/rsvps.json`.
-   - **Propose / Schedule Event Form** — saves new events in `data/events.json` for any block A–S.
-
-3. **Grievances & Tickets (`/tickets`)**
-   - File new grievances with optional server-side AI triage.
-   - Filter by status or category, view full update threads, post replies, and update status.
-   - Persists all tickets in `data/tickets.json`.
-
-4. **24/7 AI Campus Desk (`/ai-desk`)**
-   - Powered by the official `google-genai` Python SDK on the server side (`gemini-helium`).
-   - Grounded with MRU Blocks A–S, Clans, fests, iCloudEMS, and emergency contacts.
-   - Suggested prompt buttons, multi-turn chat history, and one-click "Convert to Ticket".
-
-5. **Interactive Blocks Map (`/map`)**
-   - All 19 blocks (**Block A through Block S**) with map pins, verified campus photographs, access hours, and floor-by-floor department directories.
-
-6. **Knowledge Base & Forms (`/kb`)**
-   - Searchable and category-filterable university regulations & FAQs.
-   - Institutional form templates with printable full-detail views.
-
-7. **CGPA Forecaster (`/gpa`)**
-   - Manav Rachna **10.0 CGPA grading scale** (`O`, `A+`, `A`, `B+`, `B`, `C`, `P`, `F`).
-   - Add, update, remove, or reset courses, plus target CGPA projection — computed in Python.
-
-8. **Department Directory (`/directory`)**
-   - Contact details, room numbers, hours, lead officers, and services for MRU offices.
-
-9. **24/7 Emergency SOS Overlay (`?sos=1` on any page)**
-   - Security Control Room `(0129) 4259-111 · Ext. 4111`, DSW Helpline `(0129) 4259-251`, Anti-Ragging Toll-Free `1800-180-5522`, and silent location alert logging.
-
----
-
-## How to Run Locally
-
-1. Open a terminal inside the `python_app` folder:
-   ```bash
-   cd python_app
-   ```
-
-2. (Recommended) Create and activate a virtual environment:
-   ```bash
-   python3 -m venv venv
-   source venv/bin/activate      # On Windows: venv\Scripts\activate
-   ```
-
-3. Install Python dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. (Optional) Configure your Gemini API key for the live AI Assistant:
-   ```bash
-   cp .env.example .env
-   ```
-   Edit `.env` and set `GEMINI_API_KEY` (and a strong `FLASK_SECRET_KEY`).
-
-5. Start the app:
-   ```bash
-   python app.py
-   ```
-
-6. Open your browser at:
-   ```
-   http://localhost:5000
-   ```
-
----
+## Suggested 5-Minute Presentation Demo Flow
+1. **Home & Student Utility (`/`)** — Show real MRU photos, the 75% Attendance Planner, and the 4-Clan leaderboard.
+2. **Events & E-Pass (`/events`)** — Filter Blocks A–S, RSVP to an event, and open the generated QR E-Pass (`/pass/...`).
+3. **First-Run Admin Setup & Live Check-In (`/admin/setup` → `/verify/...`)** — Claim your Admin account, check in the E-Pass, show the duplicate-scan safeguard, and watch the Clan score rise live.
+4. **Tickets & AI Assistant (`/tickets`, `/ai-desk`)** — File a grievance ticket (with optional AI auto-triage) and ask the AI Desk an MRU-specific question.
+5. **Admin Analytics, CSV Export & Tests (`/admin`)** — Display the pure-Python SVG charts, approve a student-proposed event, export a CSV report, and run `unittest` in the terminal.
 
 ## Folder Structure
-
 ```text
 python_app/
-├── app.py                 # Main Flask application & routes
-├── campus_data.py         # Complete MRU dataset (Blocks A–S, events, clans, FAQs, photos)
-├── requirements.txt       # Python packages
-├── .env.example           # Environment variable template
-├── data/                  # Auto-created JSON files for tickets, events, RSVPs & alerts
+├── app.py                  # Flask routes, auth, CSV exports & REST API
+├── database.py             # SQLite schema, hashing & parameterized queries
+├── analytics.py            # Pure-Python SVG charts & QR/matrix generator
+├── campus_data.py          # Static MRU reference data (Blocks A-S, Clans, Photos)
+├── requirements.txt
+├── .env.example
+├── tests/test_app.py       # unittest suite (DB/logic + Flask HTTP routes)
 ├── static/
-│   ├── css/style.css      # Editorial theme stylesheet
-│   └── images/            # 9 authentic MRU campus photographs
-└── templates/             # Jinja2 HTML templates (zero JavaScript required)
+│   ├── css/style.css       # Variation 3 editorial stylesheet
+│   └── images/             # 9 authentic MRU campus photographs
+└── templates/              # Zero-JS Jinja2 HTML templates
 ```

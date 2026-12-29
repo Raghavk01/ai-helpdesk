@@ -57,9 +57,9 @@
         <div class="photo-inset">
           <img
             src="{{ url_for('static', filename='images/WhatsApp_Image_2026-10-28_at_12.56.36_PM__1__b41f8ef1.jpeg') }}"
-            alt="Dr. O.P. Bhalla Central Library Eco Reading Lounge"
+            alt="Swami Vivekananda / K-Block Eco Reading Lounge & Library"
           />
-          <div class="font-mono" style="font-size: 0.62rem; font-weight: 700; margin-top: 6px;">Block H · Central Library</div>
+          <div class="font-mono" style="font-size: 0.62rem; font-weight: 700; margin-top: 6px;">Block K · Eco Reading Lounge</div>
         </div>
       </div>
     </div>
@@ -225,7 +225,7 @@
         <div>
           <span class="mono-label">Authentic Campus Documentation</span>
           <h2>Campus Visual Archive &amp; Block Tour</h2>
-          <p>Explore real photographs of Block K steps, Samvaad auditorium, eco-bamboo library, and the Aravalli sports grounds.</p>
+          <p>Browse {{ photos|length }} unique, real photographs across Block A’s entrance, Block K steps &amp; eco reading lounge, Block G’s Mandala auditorium, Block I’s auditorium &amp; labs, and Block Q’s indoor sports arena.</p>
         </div>
         <div class="filter-strip" style="margin-bottom: 0;">
           {% for cat in photo_categories %}
@@ -347,7 +347,7 @@
         <h3 class="font-serif" style="font-size: 2rem; margin: 6px 0 8px;">{{ selected_photo.title }}</h3>
         <p style="font-size: 0.88rem; color: var(--ink-muted); margin-bottom: 20px;">{{ selected_photo.description }}</p>
         <div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; border-top: 1px solid var(--ink-faint); padding-top: 16px;">
-          {% if selected_photo.block and selected_photo.block != 'Blocks A–S' %}
+          {% if selected_photo.block and selected_photo.block.startswith('Block ') and selected_photo.block|length == 7 %}
             <a href="{{ url_for('campus_map', block=selected_photo.block) }}" class="btn btn-sm">Inspect {{ selected_photo.block }} in Map</a>
           {% endif %}
           <a href="{{ url_for('events_page') }}" class="btn btn-primary btn-sm">View Campus Events →</a>

@@ -51,6 +51,51 @@ export interface CampusEvent {
   registeredCount: number;
   clanPointsAwarded?: number;
   entryFee?: string;
+  approvalStatus?: 'approved' | 'pending' | 'rejected';
+  sourceType?: 'manual' | 'web_feed';
+  sourceUrl?: string;
+}
+
+export interface PortalUser {
+  id: string;
+  username: string;
+  fullName: string;
+  studentId: string;
+  email: string;
+  role: 'student' | 'admin';
+  clan: string;
+}
+
+export interface EventRsvp {
+  passCode: string;
+  eventId: string;
+  eventTitle: string;
+  block: string;
+  date: string;
+  studentName: string;
+  studentId: string;
+  clan: string;
+  clanPoints: number;
+  issuedAt: string;
+  checkedIn: boolean;
+  checkedInAt?: string;
+}
+
+export interface SyncStatus {
+  status: 'ok' | 'partial' | 'error';
+  eventsSeen: number;
+  eventsAdded: number;
+  message: string;
+  ranAt: string;
+}
+
+export interface ClanPointEntry {
+  id: string;
+  clanName: string;
+  delta: number;
+  reason: string;
+  awardedBy: string;
+  timestamp: string;
 }
 
 export interface TicketUpdate {

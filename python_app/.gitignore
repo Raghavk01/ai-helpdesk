@@ -1,0 +1,9 @@
+# Keep secrets, local SQLite databases, and Python caches out of source control
+.env
+.venv/
+__pycache__/
+*.pyc
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm

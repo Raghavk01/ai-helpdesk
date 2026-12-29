@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CAMPUS_BUILDINGS, ALL_BLOCKS } from '../data/mockData';
 import { CampusBuilding } from '../types';
-import { MapPin, Navigation, Compass, Layers } from 'lucide-react';
+import { MapPin, Compass } from 'lucide-react';
 
 export const CampusMap: React.FC = () => {
   const [selectedBuilding, setSelectedBuilding] = useState<CampusBuilding>(CAMPUS_BUILDINGS[0]);
@@ -149,19 +149,27 @@ export const CampusMap: React.FC = () => {
 
           {/* Right Inspector Card */}
           <div className="border border-[rgba(26,26,26,0.12)] bg-white p-6 space-y-6">
-            <div className="relative h-44 bg-[#f8f8f5] overflow-hidden border border-[rgba(26,26,26,0.08)]">
-              <img
-                src={
-                  selectedBuilding.image ||
-                  '/assets/aistudio/WhatsApp_Image_2026-10-28_at_12.56.36_PM_b7e6edc6.jpeg'
-                }
-                alt={selectedBuilding.name}
-                className="w-full h-full object-cover"
-              />
-              <span className="absolute top-2 left-2 bg-[#1a1a1a] text-white font-mono-space px-2.5 py-0.5 text-xs font-bold">
-                {selectedBuilding.blockLetter}
-              </span>
-            </div>
+            {selectedBuilding.image ? (
+              <div className="relative h-44 bg-[#f8f8f5] overflow-hidden border border-[rgba(26,26,26,0.08)]">
+                <img
+                  src={selectedBuilding.image}
+                  alt={selectedBuilding.name}
+                  className="w-full h-full object-cover"
+                />
+                <span className="absolute top-2 left-2 bg-[#1a1a1a] text-white font-mono-space px-2.5 py-0.5 text-xs font-bold">
+                  {selectedBuilding.blockLetter}
+                </span>
+              </div>
+            ) : (
+              <div className="h-44 bg-[#111111] text-[#fdfcf9] border border-[rgba(26,26,26,0.08)] flex flex-col items-center justify-center text-center px-5">
+                <span className="font-mono-space text-xs font-bold uppercase tracking-[0.16em] text-[#f87171]">
+                  {selectedBuilding.blockLetter}
+                </span>
+                <span className="text-xs text-white/75 mt-1.5 leading-relaxed">
+                  Photo coming soon — verified campus image not yet archived
+                </span>
+              </div>
+            )}
 
             <div>
               <span className="font-mono-space text-[#c43a3a] block mb-1">

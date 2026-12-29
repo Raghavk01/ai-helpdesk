@@ -1,10 +1,7 @@
 import React, { useState } from 'react';
 import { FAQ_DATA } from '../data/mockData';
-import { FaqItem, TicketCategory } from '../types';
-import { 
-  Search, ChevronDown, ChevronUp, FileText, Download, Printer, 
-  CheckCircle, X 
-} from 'lucide-react';
+import { TicketCategory } from '../types';
+import { FileText, Download, Printer, X } from 'lucide-react';
 
 interface KnowledgeBaseProps {
   onAskAIAboutFaq: (question: string) => void;

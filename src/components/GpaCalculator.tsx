@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { CourseGradeRow } from '../types';
 import { GRADE_SCALE } from '../data/mockData';
-import { Plus, Trash2, RotateCcw } from 'lucide-react';
 
 const INITIAL_COURSES: CourseGradeRow[] = [
   { id: 'c-1', code: 'CS-341', title: 'Data Structures & Algorithms', credits: 4, grade: 'A' },

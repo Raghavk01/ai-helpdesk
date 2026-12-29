@@ -109,28 +109,32 @@
             </div>
 
             <form method="post" action="{{ url_for('reply_ticket', ticket_id=selected_ticket.id) }}" style="border-top: 1px solid var(--ink-faint); padding-top: 16px;">
-              <div class="grid-2" style="gap: 12px;">
+              <div class="{% if is_admin %}grid-2{% endif %}" style="gap: 12px;">
                 <div class="form-group">
                   <label for="rep-author">Your Name</label>
-                  <input id="rep-author" name="author" class="input" value="{{ selected_ticket.studentName }}" />
+                  <input id="rep-author" name="author" class="input" value="{{ current_user.full_name if current_user else selected_ticket.studentName }}" />
                 </div>
-                <div class="form-group">
-                  <label for="rep-status">Status</label>
-                  <select id="rep-status" name="status" class="select">
-                    {% for st in statuses if st != 'All' %}
-                      <option value="{{ st }}" {% if st == selected_ticket.status %}selected{% endif %}>{{ st }}</option>
-                    {% endfor %}
-                  </select>
-                </div>
+                {% if is_admin %}
+                  <div class="form-group">
+                    <label for="rep-status">Status (Admin)</label>
+                    <select id="rep-status" name="status" class="select">
+                      {% for st in statuses if st != 'All' %}
+                        <option value="{{ st }}" {% if st == selected_ticket.status %}selected{% endif %}>{{ st }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                {% endif %}
               </div>
               <div class="form-group">
                 <label for="rep-text">Add Update / Follow-Up Message</label>
                 <textarea id="rep-text" name="text" class="textarea" placeholder="Write a follow-up note or resolution update..."></textarea>
               </div>
-              <label style="display: flex; align-items: center; gap: 8px; font-size: 0.76rem; margin-bottom: 12px; color: var(--ink-muted);">
-                <input type="checkbox" name="isOfficial" value="1" />
-                Mark as official department response
-              </label>
+              {% if is_admin %}
+                <label style="display: flex; align-items: center; gap: 8px; font-size: 0.76rem; margin-bottom: 12px; color: var(--ink-muted);">
+                  <input type="checkbox" name="isOfficial" value="1" checked />
+                  Mark as official department response
+                </label>
+              {% endif %}
               <button type="submit" class="btn btn-dark btn-sm">Post Update</button>
             </form>
           </div>

@@ -1,6 +1,8 @@
 import express, { Request, Response } from 'express';
 import dotenv from 'dotenv';
 import path from 'path';
+import fs from 'fs';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 
@@ -213,6 +215,337 @@ Respond in strict JSON with:
       recommendedAction: 'Assigned to General Student Services.',
     });
   }
+});
+
+// ---------- Secure Auth (scrypt + Bearer token in memory) ----------
+interface StoredUser {
+  id: string;
+  username: string;
+  fullName: string;
+  studentId: string;
+  email: string;
+  clan: string;
+  role: 'student' | 'admin';
+  passwordHash: string;
+}
+
+const USERS_FILE = path.join(__dirname, 'data', 'preview_users.json');
+const users = new Map<string, StoredUser>();
+const sessions = new Map<string, Omit<StoredUser, 'passwordHash'>>();
+
+function loadUsersFromDisk(): void {
+  try {
+    if (!fs.existsSync(USERS_FILE)) return;
+    const raw = fs.readFileSync(USERS_FILE, 'utf-8');
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) {
+        if (item && typeof item.username === 'string' && typeof item.passwordHash === 'string' && (item.role === 'student' || item.role === 'admin')) {
+          users.set(item.username.toLowerCase(), item as StoredUser);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Could not read persisted preview accounts:', err);
+  }
+}
+
+function saveUsersToDisk(): void {
+  try {
+    fs.mkdirSync(path.dirname(USERS_FILE), { recursive: true });
+    const tmpFile = `${USERS_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(Array.from(users.values()), null, 2), { encoding: 'utf-8', mode: 0o600 });
+    fs.renameSync(tmpFile, USERS_FILE);
+  } catch (err) {
+    console.warn('Could not persist preview accounts:', err);
+  }
+}
+
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(stored: string, password: string): boolean {
+  const parts = stored.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, expectedHex] = parts;
+  const derived = crypto.scryptSync(password, salt, 64);
+  const expected = Buffer.from(expectedHex, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
+function hasAdminUser(): boolean {
+  for (const u of users.values()) {
+    if (u.role === 'admin') return true;
+  }
+  return false;
+}
+
+loadUsersFromDisk();
+
+// Optional environment-supplied admin password (never hardcoded)
+if (process.env.MRU_ADMIN_PASSWORD && process.env.MRU_ADMIN_PASSWORD.trim().length > 0 && !users.has('admin')) {
+  users.set('admin', {
+    id: 'usr-admin-env',
+    username: 'admin',
+    fullName: 'DSW Portal Administrator',
+    studentId: 'MRU-ADMIN-01',
+    email: 'dsw@mru.edu.in',
+    clan: 'Wild Cats',
+    role: 'admin',
+    passwordHash: hashPassword(process.env.MRU_ADMIN_PASSWORD.trim()),
+  });
+}
+
+function getAuthUser(req: Request): Omit<StoredUser, 'passwordHash'> | null {
+  const header = req.headers.authorization || '';
+  if (!header.startsWith('Bearer ')) return null;
+  const token = header.slice(7).trim();
+  return sessions.get(token) || null;
+}
+
+function sanitizeUser(u: StoredUser): Omit<StoredUser, 'passwordHash'> {
+  const { passwordHash: _omit, ...safe } = u;
+  return safe;
+}
+
+function issueSession(u: StoredUser): { token: string; user: Omit<StoredUser, 'passwordHash'> } {
+  const token = crypto.randomBytes(32).toString('hex');
+  const safe = sanitizeUser(u);
+  sessions.set(token, safe);
+  return { token, user: safe };
+}
+
+app.get('/api/auth/status', (req: Request, res: Response) => {
+  const envConfigured = Boolean(process.env.MRU_ADMIN_PASSWORD?.trim());
+  const needsAdminSetup = !hasAdminUser() && !envConfigured;
+  return res.json({
+    needsAdminSetup,
+    user: getAuthUser(req),
+  });
+});
+
+app.post('/api/auth/setup-admin', (req: Request, res: Response) => {
+  if (hasAdminUser() || process.env.MRU_ADMIN_PASSWORD?.trim()) {
+    return res.status(409).json({ error: 'Administrator account is already configured.' });
+  }
+  const username = String(req.body?.username || 'admin').trim().toLowerCase();
+  const fullName = String(req.body?.fullName || 'DSW Portal Administrator').trim().slice(0, 100);
+  const password = String(req.body?.password || '');
+  if (username.length < 3) {
+    return res.status(400).json({ error: 'Username must be at least 3 characters.' });
+  }
+  if (password.length < 8) {
+    return res.status(400).json({ error: 'Admin password must be at least 8 characters.' });
+  }
+  if (users.has(username)) {
+    return res.status(409).json({ error: 'Username is already taken.' });
+  }
+  const admin: StoredUser = {
+    id: `usr-${crypto.randomUUID()}`,
+    username,
+    fullName,
+    studentId: 'MRU-ADMIN-01',
+    email: 'dsw@mru.edu.in',
+    clan: 'Wild Cats',
+    role: 'admin',
+    passwordHash: hashPassword(password),
+  };
+  users.set(username, admin);
+  saveUsersToDisk();
+  return res.status(201).json(issueSession(admin));
+});
+
+app.post('/api/auth/register', (req: Request, res: Response) => {
+  const username = String(req.body?.username || '').trim().toLowerCase();
+  const fullName = String(req.body?.fullName || '').trim().slice(0, 100);
+  const studentId = String(req.body?.studentId || '').trim().slice(0, 40);
+  const email = String(req.body?.email || '').trim().slice(0, 120);
+  const clan = String(req.body?.clan || 'Wild Cats').trim();
+  const password = String(req.body?.password || '');
+
+  if (username.length < 3) {
+    return res.status(400).json({ error: 'Username must be at least 3 characters.' });
+  }
+  if (password.length < 6) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+  }
+  if (users.has(username)) {
+    return res.status(409).json({ error: 'That username is already registered.' });
+  }
+  const allowedClans = new Set(['Air Falcons', 'Wild Cats', 'Forest Rhinos', 'Water Sharks']);
+  const user: StoredUser = {
+    id: `usr-${crypto.randomUUID()}`,
+    username,
+    fullName: fullName || username,
+    studentId,
+    email,
+    clan: allowedClans.has(clan) ? clan : 'Wild Cats',
+    role: 'student',
+    passwordHash: hashPassword(password),
+  };
+  users.set(username, user);
+  saveUsersToDisk();
+  return res.status(201).json(issueSession(user));
+});
+
+app.post('/api/auth/login', (req: Request, res: Response) => {
+  const username = String(req.body?.username || '').trim().toLowerCase();
+  const password = String(req.body?.password || '');
+  const expectedRole = req.body?.expectedRole === 'admin' || req.body?.expectedRole === 'student'
+    ? req.body.expectedRole
+    : null;
+  const found = users.get(username);
+  if (!found || !verifyPassword(found.passwordHash, password)) {
+    return res.status(401).json({ error: 'Invalid username or password.' });
+  }
+  if (expectedRole === 'admin' && found.role !== 'admin') {
+    return res.status(403).json({
+      error: 'That account is a Student account, not an Administrator. Please use an Admin account on this page.',
+    });
+  }
+  if (expectedRole === 'student' && found.role !== 'student') {
+    return res.status(403).json({
+      error: 'That is an Administrator account. Please sign in on the dedicated Admin Login page.',
+    });
+  }
+  return res.json(issueSession(found));
+});
+
+app.post('/api/auth/logout', (req: Request, res: Response) => {
+  const header = req.headers.authorization || '';
+  if (header.startsWith('Bearer ')) {
+    sessions.delete(header.slice(7).trim());
+  }
+  return res.json({ ok: true });
+});
+
+// ---------- Allowlisted Official MRU Web Event Sync ----------
+const MRU_ALLOWED_HOSTS = new Set(['manavrachna.edu.in', 'www.manavrachna.edu.in']);
+const MRU_OFFICIAL_FEEDS = [
+  'https://manavrachna.edu.in/university/events/',
+  'https://manavrachna.edu.in/university/news/',
+  'https://manavrachna.edu.in/',
+];
+
+function inferMruBlock(text: string): string {
+  const m = text.match(/\bBlock\s*[-–]?\s*([A-S])\b/i);
+  if (m) return `Block ${m[1].toUpperCase()}`;
+  const lower = text.toLowerCase();
+  if (/auditorium|convocation|samvaad/.test(lower)) return 'Block M';
+  if (/library|o\.?p\.?\s*bhalla/.test(lower)) return 'Block H';
+  if (/moot|law/.test(lower)) return 'Block K';
+  if (/mriic|fablab|startup|incubation/.test(lower)) return 'Block P';
+  if (/shooting|sports|cricket|utkrisht/.test(lower)) return 'Block G';
+  if (/hack|icass|ai\b|cloud|cse|cst/.test(lower)) return 'Block I';
+  if (/amphitheatre|lawn|hustle/.test(lower)) return 'Block C';
+  if (/peace hall|vivekananda|conclave/.test(lower)) return 'Block E';
+  if (/dsw|clan|cultural|resurrection/.test(lower)) return 'Block J';
+  return 'Block A';
+}
+
+function isAllowedMruUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' && MRU_ALLOWED_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+app.post('/api/events/sync', async (req: Request, res: Response) => {
+  const user = getAuthUser(req);
+  if (!user || user.role !== 'admin') {
+    return res.status(401).json({ error: 'Administrator sign-in required to sync official events.' });
+  }
+
+  const discovered = new Map<string, any>();
+  const errors: string[] = [];
+  let sourcesOk = 0;
+
+  for (const feedUrl of MRU_OFFICIAL_FEEDS) {
+    if (!isAllowedMruUrl(feedUrl)) continue;
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      const resp = await fetch(feedUrl, {
+        signal: controller.signal,
+        redirect: 'manual',
+        headers: { 'User-Agent': 'MRU-Student-Portal-EventSync/1.0' },
+      });
+      clearTimeout(timeout);
+      if (!resp.ok) {
+        errors.push(`HTTP ${resp.status} from ${feedUrl}`);
+        continue;
+      }
+      sourcesOk += 1;
+      const html = (await resp.text()).slice(0, 1_500_000);
+
+      // Parse JSON-LD Event schemas first
+      const ldMatches = html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
+      for (const m of ldMatches) {
+        try {
+          const payload = JSON.parse(m[1].trim());
+          const nodes = Array.isArray(payload) ? payload : payload?.['@graph'] || [payload];
+          for (const item of nodes) {
+            if (item?.['@type'] === 'Event' && typeof item.name === 'string' && item.name.length >= 8) {
+              const title = item.name.trim().slice(0, 140);
+              const venue = typeof item.location === 'string' ? item.location : item.location?.name || '';
+              const dateMatch = String(item.startDate || '').match(/\d{4}-\d{2}-\d{2}/);
+              const link = isAllowedMruUrl(String(item.url || '')) ? String(item.url) : feedUrl;
+              const id = `EVT-WEB-${crypto.createHash('sha256').update(`${title.toLowerCase()}::${link}`).digest('hex').slice(0, 10).toUpperCase()}`;
+              const block = inferMruBlock(`${title} ${venue}`);
+              discovered.set(id, {
+                id,
+                title,
+                subtitle: 'Auto-synced from official Manav Rachna University announcement',
+                category: 'Academic & Symposium',
+                date: dateMatch ? dateMatch[0] : new Date().toISOString().slice(0, 10),
+                time: 'See Official Notice',
+                block,
+                venueDetails: venue ? venue.slice(0, 140) : `${block} · Manav Rachna University Campus`,
+                organizer: 'Manav Rachna University (Official Web Announcement)',
+                facultyCoordinator: { name: 'Department Coordinator', designation: 'Listed on official notice', contact: 'info@mru.edu.in' },
+                studentCoordinator: { name: 'DSW Helpdesk', clanOrBranch: 'Block J Student Activity Centre', contact: '(0129) 4259-251' },
+                description: String(item.description || 'Official campus event announcement fetched from manavrachna.edu.in.').replace(/<[^>]+>/g, ' ').trim().slice(0, 480),
+                highlights: ['Synced from official MRU web source', 'Verify final schedule on the official link'],
+                registrationStatus: 'Open',
+                approvalStatus: 'approved',
+                capacity: 200,
+                registeredCount: 0,
+                clanPointsAwarded: 250,
+                entryFee: 'See Official Notice',
+                sourceType: 'web_feed',
+                sourceUrl: link,
+              });
+            }
+          }
+        } catch {
+          // ignore malformed JSON-LD block
+        }
+      }
+    } catch (err: any) {
+      errors.push(err?.message || `Failed fetching ${feedUrl}`);
+    }
+  }
+
+  const events = Array.from(discovered.values());
+  const status = sourcesOk === 0 ? 'error' : errors.length > 0 ? 'partial' : 'ok';
+  const message =
+    sourcesOk === 0
+      ? `Could not reach manavrachna.edu.in (${errors[0] || 'network unavailable'}).`
+      : `Checked ${sourcesOk}/${MRU_OFFICIAL_FEEDS.length} official MRU feeds: ${events.length} structured event notice(s) found.`;
+
+  return res.json({
+    status,
+    events,
+    eventsSeen: events.length,
+    message,
+    ranAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+  });
 });
 
 // Vite middleware in dev or static files in production

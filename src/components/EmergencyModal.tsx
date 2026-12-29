@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ShieldAlert, Phone, Copy, Check, X, AlertOctagon } from 'lucide-react';
+import { Copy, Check, X } from 'lucide-react';
 
 interface EmergencyModalProps {
   isOpen: boolean;
