@@ -1271,9 +1271,26 @@ def _get_photos_for_block(block_letter: str) -> list[dict[str, Any]]:
     return matches
 
 
+MAP_HOTSPOTS: list[dict[str, Any]] = [
+    {"blockLetter": "Block A", "label": "A Block", "left": 20.9, "top": 20.2, "width": 6.4, "height": 6.6},
+    {"blockLetter": "Block B", "label": "B Block", "left": 21.6, "top": 48.6, "width": 6.4, "height": 6.6},
+    {"blockLetter": "Block C", "label": "C Block", "left": 20.2, "top": 67.0, "width": 6.5, "height": 6.6},
+    {"blockLetter": "Block E", "label": "E Block", "left": 30.9, "top": 10.0, "width": 6.4, "height": 6.6},
+    {"blockLetter": "Block F", "label": "F Block", "left": 37.6, "top": 10.0, "width": 6.3, "height": 6.6},
+    {"blockLetter": "Block M", "label": "M Block", "left": 53.3, "top": 7.2, "width": 6.6, "height": 6.6},
+    {"blockLetter": "Block N", "label": "N Block", "left": 54.6, "top": 16.2, "width": 6.4, "height": 6.6},
+    {"blockLetter": "Block L", "label": "L Block", "left": 43.6, "top": 32.6, "width": 6.3, "height": 6.6},
+    {"blockLetter": "Block K", "label": "K Block", "left": 43.5, "top": 43.4, "width": 6.4, "height": 6.6},
+    {"blockLetter": "Block G", "label": "G Block", "left": 43.6, "top": 56.8, "width": 6.6, "height": 6.6},
+    {"blockLetter": "Block H", "label": "H Block", "left": 51.7, "top": 55.5, "width": 6.4, "height": 6.6},
+    {"blockLetter": "Block I", "label": "I Block", "left": 60.5, "top": 55.5, "width": 6.0, "height": 6.6},
+    {"blockLetter": "Block Q", "label": "Dental College (Q)", "left": 72.5, "top": 18.8, "width": 12.8, "height": 7.4},
+]
+
+
 @app.route("/map", methods=["GET"])
 def campus_map() -> str:
-    """Interactive verified campus blocks directory and multi-photo viewer."""
+    """Interactive isometric campus map with side-by-side block photo showcase."""
     selected_block = request.args.get("block", "Block A")
     if selected_block not in ALLOWED_BLOCKS:
         selected_block = "Block A"
@@ -1285,6 +1302,7 @@ def campus_map() -> str:
 
     block_photos = _get_photos_for_block(selected_building["blockLetter"])
     photo_counts = {b["blockLetter"]: len(_get_photos_for_block(b["blockLetter"])) for b in CAMPUS_BUILDINGS}
+    is_on_map = any(h["blockLetter"] == selected_building["blockLetter"] for h in MAP_HOTSPOTS)
 
     try:
         raw_idx = int(request.args.get("photo", "0"))
@@ -1303,6 +1321,8 @@ def campus_map() -> str:
         active_photo=active_photo,
         active_photo_idx=active_photo_idx,
         photo_counts=photo_counts,
+        map_hotspots=MAP_HOTSPOTS,
+        is_on_map=is_on_map,
     )
 
 
